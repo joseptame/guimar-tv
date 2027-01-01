@@ -483,7 +483,7 @@ function addonField(done) {
 }
 // Importa los addons de la cuenta de Stremio: el permiso se da en el móvil escaneando un QR.
 // La clave de sesión que devuelve Stremio se usa una vez y no se guarda.
-// ---- Enlaces desde el móvil: el QR abre enlace.html y los dos aparatos se conectan entre sí (WebRTC).
+// ---- Enlaces desde el móvil: el QR abre enlace.html y los dos dispositivos se conectan entre sí (WebRTC).
 // PeerJS solo los presenta; todo va cifrado con una clave que viaja únicamente en el QR.
 function b64(bytes) { var s = ''; [].forEach.call(new Uint8Array(bytes), function (x) { s += String.fromCharCode(x); }); return btoa(s); }
 function unb64(s) { var t = atob(s), u = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; }
@@ -558,14 +558,14 @@ function phoneAdd(done) {
   var el = h('div', 'pane wide need'), box = h('div', 'qr'), state = h('p', 'qrstate', 'Preparando el código…'), again = focusable('div', 'btn', 'Generar otro código', start);
   var closed = false, round = 0, ws = null, pc = null, timers = [];
   add(el, h('h2', '', 'Añadir con el móvil'), box, h('p', '', '1. Escanea el código con la cámara del móvil, conectado a la misma wifi.'), h('p', '', '2. Pega el enlace del addon y pulsa Enviar.'),
-    h('p', 'small', 'El enlace va cifrado directamente a este aparato. El código sirve para un solo envío.'), state, again, focusable('div', 'btn', 'Cancelar', pop));
+    h('p', 'small', 'El enlace va cifrado directamente a este dispositivo. El código sirve para un solo envío.'), state, again, focusable('div', 'btn', 'Cancelar', pop));
   function stop() { round++; timers.forEach(clearTimeout); timers = []; if (ws) { ws.onclose = ws.onmessage = ws.onerror = null; ws.close(); ws = null; } if (pc) { pc.close(); pc = null; } }
   push(el, function () { closed = true; stop(); }); focus(again); start();
   function start() {
     stop(); clear(box); var my = round, RTC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
     function live() { return !closed && my === round; }
     function fail(t) { if (!live()) return; stop(); clear(box); state.textContent = t; }
-    if (!RTC || !window.WebSocket || !window.crypto || !crypto.subtle) return fail('Este aparato no admite el envío desde el móvil. Usa «Traer de Stremio» o escribe el enlace.');
+    if (!RTC || !window.WebSocket || !window.crypto || !crypto.subtle) return fail('Este dispositivo no admite el envío desde el móvil. Usa «Traer de Stremio» o escribe el enlace.');
     state.textContent = 'Preparando el código…';
     var raw = crypto.getRandomValues(new Uint8Array(16)), lock = locker(raw), id = [].map.call(crypto.getRandomValues(new Uint8Array(12)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
     var page = (window.GUIMAR_URL || (/^http/.test(location.protocol) ? location.origin + '/' : 'https://joseptame.github.io/guimar-tv/')) + 'enlace.html#' + id + '.' + b64(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -588,7 +588,7 @@ function phoneAdd(done) {
       p.onicecandidate = function (e) { if (!e.candidate) reply(); };
       p.ondatachannel = function (e) { if (live() && p === pc) talk(p, e.channel); };
       p.setRemoteDescription(new (window.RTCSessionDescription || window.webkitRTCSessionDescription)({ type: 'offer', sdp: sdp })).then(function () { return p.createAnswer(); }).then(function (d) { return p.setLocalDescription(d); })
-        .then(function () { timers.push(setTimeout(reply, 1500)); }).catch(function () { fail('Este aparato no admite el envío desde el móvil. Usa «Traer de Stremio» o escribe el enlace.'); });
+        .then(function () { timers.push(setTimeout(reply, 1500)); }).catch(function () { fail('Este dispositivo no admite el envío desde el móvil. Usa «Traer de Stremio» o escribe el enlace.'); });
     }
     function talk(p, ch) {
       var busy = false;
@@ -627,7 +627,7 @@ function rdState(one) { // { level: good | warn | bad | '', text, user, until }
   }).catch(function () { return { level: '', text: 'No se ha podido consultar', help: 'Comprueba la conexión y vuelve a entrar en esta sección.' }; });
 }
 var MONTHS_ES = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
-/* ---------- Mis aparatos: Siguiendo, lo visto y el minuto, compartidos con un código ---------- */
+/* ---------- Mis dispositivos: Siguiendo, lo visto y el minuto, compartidos con un código ---------- */
 // Cada dato va suelto y con su hora: solo viajan los que cambian. El código es la única llave de la lista.
 var SYNC_DB = 'https://login-app-272ca-default-rtdb.europe-west1.firebasedatabase.app/listas/', SYNC_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 var SYNC_FIELDS = ['id', 'type', 'name', 'poster', 'background', 'description', 'imdbRating', 'releaseInfo', 'video', 'ep', 't', 'd'];
@@ -673,7 +673,7 @@ function syncRedraw() {
   if (layers.length > 1 || !onReturn) return; var cur = document.activeElement, id = content.contains(cur) && cur.meta && cur.meta.id; onReturn();
   if (id) setTimeout(function () { if (layers.length > 1 || document.activeElement !== document.body) return; focus([].filter.call(content.querySelectorAll('.card'), function (c) { return c.meta && c.meta.id === id; })[0] || content.querySelector('.f')); }, 60);
 }
-function sync() { // primero recoge lo de los demás aparatos y después manda lo de este
+function sync() { // primero recoge lo de los demás dispositivos y después manda lo de este
   var st = load('sync', null); if (!st) return Promise.resolve(); if (syncBusy) return syncBusy;
   clearTimeout(syncTimer); syncTimer = null; var code = st.code;
   function same() { return (load('sync', null) || {}).code === code; }
@@ -721,26 +721,26 @@ function syncJoin(done) { // el teclado va completo, aunque los códigos nunca l
     syncCall(code + '.json?shallow=true').then(function (r) {
       if (!document.contains(el)) return; if (!r) { busy = false; state.textContent = 'No hay ninguna lista con ese código. Revísalo y corrige lo que falle.'; return; }
       state.textContent = 'Juntando las listas…';
-      return syncStart(code).then(function () { if (!document.contains(el)) return; pop(); done(); toast('Este aparato ya comparte tu lista', true); });
+      return syncStart(code).then(function () { if (!document.contains(el)) return; pop(); done(); toast('Este dispositivo ya comparte tu lista', true); });
     }).catch(function () { busy = false; state.textContent = 'No se ha podido conectar. Comprueba internet y vuelve a probar.'; });
   }
-  draw(); add(el, h('h2', '', 'Escribe el código'), h('p', '', 'Lo tienes en el otro aparato, en Ajustes → Mis aparatos.'), line, pad, state, add(h('div', 'acts3'), focusable('div', 'btn', 'Cancelar', pop)));
+  draw(); add(el, h('h2', '', 'Escribe el código'), h('p', '', 'Lo tienes en el otro dispositivo, en Ajustes → Mis dispositivos.'), line, pad, state, add(h('div', 'acts3'), focusable('div', 'btn', 'Cancelar', pop)));
   push(el); focus(pad.querySelector('.f'));
 }
 function syncSettings(body, again) {
-  var st = load('sync', null); add(body, h('h2', '', 'Mis aparatos'));
+  var st = load('sync', null); add(body, h('h2', '', 'Mis dispositivos'));
   if (!st) {
     var b = focusable('div', 'btn main', 'Compartir mi lista', function () {
       if (b.busy) return; b.busy = true; b.textContent = 'Preparando…'; syncCreate().then(again, function () { b.busy = false; b.textContent = 'Compartir mi lista'; toast('No se ha podido conectar. Comprueba internet.'); });
     });
     return add(body, h('p', '', 'Empieza algo en una tele y síguelo en otra: comparten Siguiendo, lo visto y el minuto por el que vas. Los addons, los ajustes y Real-Debrid no se comparten.'),
-      h('p', '', 'En el primer aparato pulsa «Compartir mi lista» y te dará un código. En los demás, «Tengo un código».'), add(h('div', 'acts3'), b, focusable('div', 'btn', 'Tengo un código', function () { syncJoin(again); })));
+      h('p', '', 'En el primer dispositivo pulsa «Compartir mi lista» y te dará un código. En los demás, «Tengo un código».'), add(h('div', 'acts3'), b, focusable('div', 'btn', 'Tengo un código', function () { syncJoin(again); })));
   }
   var when = h('b'); function state() { var s = load('sync', null) || {}, d = s.at && new Date(s.at); when.textContent = s.bad ? 'No se ha podido conectar' : d ? 'Al día desde las ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2) : 'Sincronizando…'; } state();
-  add(body, h('p', '', 'Este aparato comparte Siguiendo, lo visto y el minuto por el que vas. Para añadir otro, entra allí en Ajustes → Mis aparatos → «Tengo un código» y escribe:'), h('div', 'synccode', syncCode(st.code)),
+  add(body, h('p', '', 'Este dispositivo comparte Siguiendo, lo visto y el minuto por el que vas. Para añadir otro, entra allí en Ajustes → Mis dispositivos → «Tengo un código» y escribe:'), h('div', 'synccode', syncCode(st.code)),
     add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Estado'), when)), h('p', '', 'Quien tenga el código puede ver y cambiar tu lista. No lo compartas fuera de casa.'),
     add(h('div', 'acts3'), focusable('div', 'btn', 'Sincronizar ahora', function () { when.textContent = 'Sincronizando…'; sync().then(state); }), focusable('div', 'btn', 'Dejar de compartir', function () {
-      pane('¿Dejar de compartir en este aparato?', [{ label: 'No, seguir compartiendo', run: function () {} }, { label: 'Sí, dejarlo', run: function () { localStorage.removeItem('guimar.sync'); localStorage.removeItem('guimar.syncbase'); again(); toast('Tu lista se queda en este aparato, pero ya no se comparte', true); } }]);
+      pane('¿Dejar de compartir en este dispositivo?', [{ label: 'No, seguir compartiendo', run: function () {} }, { label: 'Sí, dejarlo', run: function () { localStorage.removeItem('guimar.sync'); localStorage.removeItem('guimar.syncbase'); again(); toast('Tu lista se queda en este dispositivo, pero ya no se comparte', true); } }]);
     })));
 }
 // ---- Ajustes: secciones a la izquierda y su contenido a la derecha
@@ -753,7 +753,7 @@ function settingsView() {
   function again() { show('settings', true); }
   var SECTIONS = {
     addons: ['Addons', addons.length + (addons.length === 1 ? ' instalado' : ' instalados'), function () {
-      add(body, h('h2', '', 'Addons'), h('p', '', 'De ellos salen los catálogos, los enlaces y los subtítulos. Se guardan solo en este aparato. Pulsa uno para quitarlo.'));
+      add(body, h('h2', '', 'Addons'), h('p', '', 'De ellos salen los catálogos, los enlaces y los subtítulos. Se guardan solo en este dispositivo. Pulsa uno para quitarlo.'));
       addons.forEach(function (a) { // solo el nombre: la dirección puede llevar una clave
         var dot = h('i', 'led'), now = h('em', '', 'Comprobando…'), name = a.m && a.m.name || 'Addon sin conexión';
         var r = focusable('div', 'row addon', null, function () {
@@ -774,7 +774,7 @@ function settingsView() {
       var row = h('div', 'pills'), shelf = h('div', 'hrow shelf'), x = catalogs('movie').filter(browsable)[0];
       var all = POSTERS.map(function (name, n) { var b = focusable('div', 'pill', null, function () { posterSize(n); mark(); }); add(row, add(b, h('span', '', name))); return b; });
       function mark() { var now = posterSize(); all.forEach(function (b, n) { b.classList.toggle('on', n === now); }); size(); }
-      add(body, h('h2', '', 'Tamaño de los pósters'), h('p', '', 'Se aplica en Inicio, Descubrir, Siguiendo, Buscar y las fichas de este aparato.'), row, shelf); mark();
+      add(body, h('h2', '', 'Tamaño de los pósters'), h('p', '', 'Se aplica en Inicio, Descubrir, Siguiendo, Buscar y las fichas de este dispositivo.'), row, shelf); mark();
       if (x) ask(x.a, 'catalog', x.c.type, x.c.id).then(function (r) {
         if (!here('posters')) return;
         (r.metas || []).slice(0, 10).forEach(function (m) { var p = h('div', 'poster'), i = h('img'); i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = m.poster || ''; add(shelf, add(h('div', 'card'), add(p, h('div', 'noimg', m.name), i), h('div', 'name', m.name))); });
@@ -783,7 +783,7 @@ function settingsView() {
     subs: ['Subtítulos', 'Tamaño, color y fondo', function () {
       var demo = h('div', 'subs'), line = h('span', '', 'Así se verán tus subtítulos'), shot = h('div', 'demo'); add(demo, line);
       function look() { var s = subStyle(); demo.className = 'subs size' + s.size + ' color' + s.color + ' back' + s.back + ' place' + s.place; }
-      add(body, h('h2', '', 'Subtítulos'), h('p', '', 'Se aplica a los subtítulos de los addons en todos los vídeos de este aparato.'), add(shot, demo)); look();
+      add(body, h('h2', '', 'Subtítulos'), h('p', '', 'Se aplica a los subtítulos de los addons en todos los vídeos de este dispositivo.'), add(shot, demo)); look();
       Object.keys(SUBS).forEach(function (k) {
         var row = h('div', 'pills'), all = SUBS[k][1].map(function (name, n) { var b = focusable('div', 'pill', null, function () { var c = subStyle(); c[k] = n; save('subs', c); look(); mark(); }); if (k === 'color') add(b, h('i', 'dot color' + n)); add(b, h('span', '', name)); add(row, b); return b; });
         function mark() { var now = subStyle()[k]; all.forEach(function (b, n) { b.classList.toggle('on', n === now); }); }
@@ -792,7 +792,7 @@ function settingsView() {
     }],
     rd: ['Real-Debrid', 'Estado de tu cuenta', function () {
       var all = rdLinked(); add(body, h('h2', '', 'Real-Debrid'));
-      if (!all.length) return add(body, h('p', '', 'No hay ninguna cuenta enlazada en este aparato. Se enlaza sola al añadir un addon configurado con tu Real-Debrid, por ejemplo Torrentio.'), focusable('div', 'btn main', 'Añadir con el móvil', function () { phoneAdd(again); }));
+      if (!all.length) return add(body, h('p', '', 'No hay ninguna cuenta enlazada en este dispositivo. Se enlaza sola al añadir un addon configurado con tu Real-Debrid, por ejemplo Torrentio.'), focusable('div', 'btn main', 'Añadir con el móvil', function () { phoneAdd(again); }));
       if (all.length > 1) add(body, h('p', '', 'Tus addons usan ' + all.length + ' cuentas distintas.'));
       all.forEach(function (one) {
         var box = h('div', 'account'); add(body, add(box, h('p', '', 'Consultando tu cuenta…')));
@@ -804,7 +804,7 @@ function settingsView() {
         });
       });
     }],
-    sync: ['Mis aparatos', load('sync', null) ? 'Compartiendo tu lista' : 'Sigue en otra tele', function () { syncSettings(body, again); }],
+    sync: ['Mis dispositivos', load('sync', null) ? 'Compartiendo tu lista' : 'Sigue en otra tele', function () { syncSettings(body, again); }],
     about: ['Acerca de', 'Versión y TMDB', function () {
       var v = load('version', null) || {}, when = v.date ? new Date(v.date) : null, code = v.js && v.version || window.GUIMAR_VERSION || '';
       add(body, h('h2', '', 'Acerca de'), add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Versión'), h('b', '', code ? (when ? when.getDate() + ' de ' + MONTHS_ES[when.getMonth()] + ' de ' + when.getFullYear() + ', ' + when.getHours() + ':' + ('0' + when.getMinutes()).slice(-2) + ' · ' : '') + code.slice(0, 6) : 'de pruebas, en el PC')),
@@ -2152,7 +2152,7 @@ function play(s, type, id, title, meta, ep, addon) {
     told(); add(list, h('h3', '', 'Si van descuadrados'), times, tell); focus(first);
   }
   function info() {
-    var d = describe(s, addon || ''), box = h('div', 'infobox'), timer, mute = 'El aparato no lo indica';
+    var d = describe(s, addon || ''), box = h('div', 'infobox'), timer, mute = 'El dispositivo no lo indica';
     function sizeOf() { var m = /([\d.,]+) ([GM])/.exec(d.size || ''); return m ? parseFloat(m[1].replace(',', '.')) * (m[2] === 'G' ? 1073741824 : 1048576) : 0; }
     function row(name, value, extra, cls) { if (value) add(box, add(h('div', 'inforow'), h('span', '', name), add(h('b', '', value), extra && h('em', cls, extra)))); }
     function paintInfo() {
@@ -2198,7 +2198,7 @@ function play(s, type, id, title, meta, ep, addon) {
       return t.label && t.label !== t.language ? t.label : base + (t.language && total[t.language] > 1 ? ' · pista ' + nth[t.language] : '');
     }
     pane('Audio y subtítulos', [{ head: 'Audio', text: tr.length < 2 && (v.audioTracks ? 'Este vídeo solo ofrece una pista.' : 'Aquí no se puede cambiar la pista de audio.') }].concat(tr.length < 2 ? [] : [].map.call(tr, function (t, i) {
-      return { label: trackName(t, i), note: t.ok === false ? 'Este aparato no puede reproducirla' : '', flag: trackLang(t), sel: t.enabled, run: function () {
+      return { label: trackName(t, i), note: t.ok === false ? 'Este dispositivo no puede reproducirla' : '', flag: trackLang(t), sel: t.enabled, run: function () {
         for (var j = 0; j < tr.length; j++) tr[j].enabled = j === i;
         var all = load('tracks', {}), keys = Object.keys(all); if (keys.length > 200) delete all[keys[0]];
         all[trackKey(tr)] = i; save('tracks', all);
@@ -2301,7 +2301,7 @@ function play(s, type, id, title, meta, ep, addon) {
   function state() { pp.replaceChild(icon(v.paused ? 'play' : 'pause'), pp.firstChild); wake(); }
   v.onplay = state; v.onpause = function () { state(); if (!closed) remember(); };
   v.onwaiting = function () { say('Cargando…'); slowly(); };
-  function resume() { // algunos aparatos ignoran el primer salto: se comprueba y se repite
+  function resume() { // algunos dispositivos ignoran el primer salto: se comprueba y se repite
     if (ready) return;
     if (Math.abs(v.currentTime - startAt) < 8) { ready = true; toast('Continúas en ' + clock(startAt)); }
     else if (tries++ < 6) v.currentTime = startAt;
@@ -2319,7 +2319,7 @@ function play(s, type, id, title, meta, ep, addon) {
     if (es >= 0 && !tr[es].enabled) for (var j = 0; j < tr.length; j++) tr[j].enabled = j === es;
     if (v.native) {
       var on = [].filter.call(tr, function (t) { return t.enabled; })[0] || tr[0];
-      if (on && on.ok === false) warn('Este aparato no puede reproducir el audio' + (/dts/i.test(on.mime) ? ' DTS' : '') + ' de este enlace. Prueba con «Otro enlace».');
+      if (on && on.ok === false) warn('Este dispositivo no puede reproducir el audio' + (/dts/i.test(on.mime) ? ' DTS' : '') + ' de este enlace. Prueba con «Otro enlace».');
       addSubs((v.inner || []).map(function (t, i) { return { inner: i, lang: t.language || 'und', label: t.label, forced: t.forced, image: t.image }; }));
     }
     paint();
