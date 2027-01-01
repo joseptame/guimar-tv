@@ -8,7 +8,13 @@ if (firmaFile.exists()) firmaFile.withInputStream { firma.load(it) }
 android {
     namespace 'com.guimar.tv'
     compileSdk 35
-    defaultConfig { applicationId 'com.guimar.tv'; minSdk 23; targetSdk 35; versionCode 5; versionName '0.1.4' }
+    defaultConfig { applicationId 'com.guimar.tv'; minSdk 23; targetSdk 35; versionCode((project.findProperty('guimarCode') ?: '7') as int); versionName '0.1.5'
+        // Para probar las actualizaciones sin publicar: -PguimarTest=http://127.0.0.1:5196/
+        def prueba = project.findProperty('guimarTest')
+        buildConfigField 'String', 'FEED', "\"${prueba ? prueba + 'android.json' : 'https://joseptame.github.io/guimar-tv/android.json'}\""
+        buildConfigField 'String', 'APKS', "\"${prueba ?: 'https://github.com/joseptame/guimar-tv/releases/download/'}\""
+    }
+    buildFeatures { buildConfig true }
     signingConfigs { release { if (firmaFile.exists()) { storeFile rootProject.file(firma.archivo); storePassword firma.clave; keyAlias 'guimar'; keyPassword firma.clave } } }
     buildTypes { release { signingConfig signingConfigs.release; minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }

@@ -14,4 +14,7 @@ fs.writeFileSync(path.join(__dirname, 'local.properties'), 'sdk.dir=' + path.joi
 const r = spawnSync(path.join(jdk, 'bin/java.exe'), ['-cp', path.join(gradle, 'lib', fs.readdirSync(path.join(gradle, 'lib')).find(f => /^gradle-gradle-cli-main.*\.jar$|^gradle-launcher.*\.jar$/.test(f))), 'org.gradle.launcher.GradleMain', '--console=plain', '-q', '-g', path.join(tools, 'cache'), ...(process.argv.slice(2).length ? process.argv.slice(2) : ['assembleRelease'])], { cwd: __dirname, stdio: 'inherit', env: { ...process.env, JAVA_HOME: jdk } });
 if (r.status) process.exit(r.status || 1);
 const version = /versionName '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, 'app/build.gradle'), 'utf8'))[1], out = path.join(__dirname, '../dist', `guimar_${version}.apk`);
-fs.copyFileSync(path.join(__dirname, 'app/build/outputs/apk/release/app-release.apk'), out); console.log(out, (fs.statSync(out).size / 1e6).toFixed(1) + ' MB');
+fs.copyFileSync(path.join(__dirname, 'app/build/outputs/apk/release/app-release.apk'), out); const apk = fs.readFileSync(out), code = +/'guimarCode'\) \?: '(\d+)'/.exec(fs.readFileSync(path.join(__dirname, 'app/build.gradle'), 'utf8'))[1];
+// Copiar a docs/ solo cuando el .apk ya esté en GitHub Releases: es lo que avisa a las teles.
+fs.writeFileSync(path.join(__dirname, '../dist/android.json'), JSON.stringify({ code: code, name: version, sha256: crypto.createHash('sha256').update(apk).digest('hex') }));
+console.log(out, (fs.statSync(out).size / 1e6).toFixed(1) + ' MB');

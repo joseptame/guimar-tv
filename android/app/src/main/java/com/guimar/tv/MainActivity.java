@@ -82,11 +82,15 @@ public class MainActivity extends Activity {
     private final ExecutorService net = Executors.newFixedThreadPool(3);
     private int session = 0, seeks = 0; // para descartar lo que llegue tarde de otro vídeo o de antes de un salto
     private boolean told = false;
+    private Updater updater;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         root = new FrameLayout(this);
+        updater = new Updater(this, net, (what, name) -> {
+            try { tell(new JSONObject().put("type", "update").put("state", what).put("name", name)); } catch (JSONException ignored) { }
+        });
         root.setBackgroundColor(Color.BLACK);
         setContentView(root);
         view = new PlayerView(this);
@@ -168,7 +172,9 @@ public class MainActivity extends Activity {
     private void order(JSONObject m) throws JSONException {
         String cmd = m.optString("cmd");
         switch (cmd) {
-            case "hello": tell(new JSONObject().put("type", "hello").put("ip", localIp())); return;
+            case "hello": tell(new JSONObject().put("type", "hello").put("ip", localIp()).put("app", BuildConfig.VERSION_NAME)); return;
+            case "check": updater.check(); return;
+            case "update": updater.install(); return;
             case "exit": finish(); return;
             case "youtube": youtube(m.optString("id")); return;
             case "rd": realDebrid(m); return;
@@ -399,6 +405,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        updater.resumed();
     }
 
     @Override
@@ -411,6 +418,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         close();
+        updater.stop();
         net.shutdownNow();
         page = null;
         if (web != null) { root.removeView(web); web.destroy(); }

@@ -121,18 +121,33 @@ function follow(m, extra) {
 /* ---------- Capas y navegación con el mando ---------- */
 /* ---------- Android TV ---------- */
 // En Android esta misma página va transparente encima de un reproductor nativo (android/). En las LG, shell no existe.
-var shell = window.GuimarAndroid || null, shellIp = '', nativeLive = null, nativeCount = 0;
+var shell = window.GuimarAndroid || null, shellIp = '', nativeLive = null, nativeCount = 0, shellApp = '', shellNew = '', shellWait = null;
 function tellShell(m) { shell.postMessage(JSON.stringify(m)); }
 if (shell) {
   document.documentElement.classList.add('android');
   shell.onmessage = function (e) {
     var m = JSON.parse(e.data);
-    if (m.type === 'hello') shellIp = m.ip || '';
+    if (m.type === 'hello') { shellIp = m.ip || ''; shellApp = m.app || ''; if (shellApp) setTimeout(shellCheck, 8000); }
+    else if (m.type === 'update') shellUpdate(m);
     else if (m.type === 'rd') { if (asks[m.n]) asks[m.n](m); }
     else if (m.type === 'noyoutube') toast('No se ha podido abrir YouTube en la tele');
     else if (nativeLive && m.session === nativeLive.session) nativeLive.heard(m);
   };
   tellShell({ cmd: 'hello' });
+}
+// La app de Android busca y descarga sola su versión nueva; aquí solo se pregunta, y nunca en mitad de un vídeo.
+function shellCheck() { if (!shellNew && !document.hidden && !document.querySelector('.native')) tellShell({ cmd: 'check' }); }
+if (shell) setInterval(shellCheck, 6 * 36e5);
+function shellUpdate(m) {
+  if (m.state === 'ready') { shellNew = m.name; if (Date.now() - load('updatelater', 1) > 864e5) shellAsk(); }
+  else if (m.state === 'working') toast('Preparando la actualización…', true);
+  else if (m.state === 'permission') toast('Falta permitir que Guimar instale apps. Puedes repetirlo en Ajustes → Acerca de.');
+  else if (m.state === 'error') toast('No se ha podido actualizar. Vuelve a probar en Ajustes → Acerca de.');
+}
+function shellAsk() {
+  clearTimeout(shellWait); if (layers.length > 1 || document.hidden || document.querySelector('.native')) { shellWait = setTimeout(shellAsk, 5000); return; }
+  save('updatelater', Date.now());
+  pane('Hay una versión nueva de Guimar', [{ label: 'Actualizar ahora', note: 'Versión ' + shellNew + '. Tus addons y Siguiendo se conservan. Al terminar, vuelve a abrir Guimar.', run: function () { tellShell({ cmd: 'update' }); } }, { label: 'Más tarde', note: 'También puedes hacerlo en Ajustes → Acerca de.', run: function () {} }]);
 }
 // Real-Debrid no acepta llamadas desde páginas web: en Android las hace la propia app.
 var asks = {}, askCount = 0;
@@ -912,7 +927,8 @@ function settingsView() {
     about: ['Acerca de', 'Versión y TMDB', function () {
       var v = load('version', null) || {}, when = v.date ? new Date(v.date) : null, code = v.js && v.version || window.GUIMAR_VERSION || '';
       add(body, h('h2', '', 'Acerca de'), add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Versión'), h('b', '', code ? (when ? when.getDate() + ' de ' + MONTHS_ES[when.getMonth()] + ' de ' + when.getFullYear() + ', ' + when.getHours() + ':' + ('0' + when.getMinutes()).slice(-2) + ' · ' : '') + code.slice(0, 6) : 'de pruebas, en el PC')),
-        h('p', 'help', 'Guimar se actualiza sola al cerrarla y volver a abrirla.')), h('h2', '', 'Tráilers y fichas en español'));
+        shellApp && add(h('div', 'inforow'), h('span', '', 'App de Android'), h('b', '', shellApp)),
+        h('p', 'help', 'Guimar se actualiza sola al cerrarla y volver a abrirla.')), shellNew && add(h('div', 'acts3'), focusable('div', 'btn main', 'Actualizar la app a la ' + shellNew, function () { tellShell({ cmd: 'update' }); })), h('h2', '', 'Tráilers y fichas en español'));
       tmdbSettings(body, again);
     }]
   };
