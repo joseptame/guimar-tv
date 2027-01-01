@@ -83,26 +83,26 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .msg{padding:3rem 0;color:var(--dim);max-width:70rem}
 .detail{left:8rem;width:calc(100vw - 8rem)}
 .page{position:absolute;top:0;left:0;right:0;bottom:0;overflow-y:auto;padding:0 4rem 6rem}
-.back,.shade{position:absolute;top:0;left:0;width:100%;height:63.5rem} /* hasta el reparto: las filas de abajo van en negro */
+.back,.shade{position:absolute;top:0;left:0;width:100%;height:47rem} /* hasta el reparto: las filas de abajo van en negro */
 .back{object-fit:cover;object-position:center 20%}
-.shade{height:63.8rem;background:linear-gradient(90deg,rgba(10,10,10,.55),rgba(10,10,10,.1) 75%),linear-gradient(rgba(10,10,10,.25),rgba(10,10,10,.38) 60%,rgba(10,10,10,.68) 82%,#0a0a0a 99%)}
-.hero{position:relative;display:flex;align-items:flex-start;min-height:44rem;padding-top:4rem;margin-bottom:4rem}
-.art{flex:none;width:27rem;height:40.5rem;margin-right:4rem;border-radius:.9rem;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:0 1rem 4rem #000}
+.shade{height:47.3rem;background:linear-gradient(90deg,rgba(10,10,10,.55),rgba(10,10,10,.1) 75%),linear-gradient(rgba(10,10,10,.25),rgba(10,10,10,.38) 60%,rgba(10,10,10,.68) 82%,#0a0a0a 99%)}
+.hero{position:relative;display:flex;align-items:flex-start;padding-top:2.6rem;margin-bottom:1.6rem}
+.art{flex:none;width:24.6rem;height:36.9rem;margin-right:3.4rem;border-radius:.9rem;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:0 1rem 4rem #000}
 .art img{width:100%;height:100%;object-fit:cover}
 .info{flex:1;min-width:0;max-width:78rem}
 .kind{color:var(--red);font-size:1.25rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase}
-.info h1{font-size:6rem;line-height:1.05;margin:.4rem 0 1.3rem}
-.chips span{display:inline-block;padding:.35rem 1.2rem;margin:0 .8rem .8rem 0;border-radius:2rem;background:rgba(45,45,45,.85);font-size:1.25rem}
-.info .meta{margin:.5rem 0 1.5rem;color:#c8c8c8}
+.info h1{font-size:4.6rem;line-height:1.05;margin:.4rem 0 1.3rem}
+.chips span{display:inline-block;padding:.35rem 1.2rem;margin:0 .8rem .4rem 0;border-radius:2rem;background:rgba(45,45,45,.85);font-size:1.25rem}
+.info .meta{margin:.4rem 0 .9rem;color:#c8c8c8}
 .info .meta b{color:var(--gold)}
 .info .meta b,.info .meta span{margin-right:2rem}
-.info .desc{max-height:11.2rem;overflow:hidden;margin-bottom:2.2rem;color:#d4d4d4}
-.people{display:flex;margin-top:2.4rem;min-height:13rem}
-.person{flex:none;width:9.1rem;text-align:center;font-size:1.2rem;line-height:1.25;padding:0 .3rem}
-.face{position:relative;width:7.4rem;height:7.4rem;line-height:7.2rem;margin:0 auto .7rem;border-radius:50%;overflow:hidden;background:#2b2b2b;border:.15rem solid #444;color:var(--dim);font-size:2.2rem;font-weight:700}
+.info .desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;max-height:6.8rem;overflow:hidden;margin-bottom:1.4rem;color:#d4d4d4}
+.people{display:flex;margin-top:1.5rem;min-height:10.9rem}
+.person{flex:none;width:9.4rem;text-align:center;font-size:1.2rem;line-height:1.25;padding:0 .3rem}
+.face{position:relative;width:5.8rem;height:5.8rem;line-height:5.6rem;margin:0 auto .5rem;border-radius:50%;overflow:hidden;background:#2b2b2b;border:.15rem solid #444;color:var(--dim);font-size:2.2rem;font-weight:700}
 .face img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:center 20%}
 .pname{font-weight:600}
-.prole{color:#a8a8a8;font-size:1.1rem}
+.prole{color:#a8a8a8;font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .heading{display:flex;align-items:center;position:relative;margin-bottom:1.8rem}
 .heading h2{font-size:3rem}
 .heading .rule{margin-right:0}
@@ -295,7 +295,9 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .related .hrow{margin:0 -4rem}
 .sub.year{color:var(--dim);font-weight:400}
 .here .poster{box-shadow:0 0 0 .3rem var(--red)}
-.eps + .more,.more{margin-top:3rem}
+.eps + .more{margin-top:3rem}
+.detail .heading{margin-bottom:.4rem}
+.detail .heading h2{font-size:2.4rem}
 /* Sin CSS grid (webOS 4): mismas columnas con flex y márgenes. */
 @supports not (display:grid){
 .grid>*{width:calc((100% - 13.1rem)/6);margin:0 2.6rem 2.6rem 0}
@@ -322,7 +324,7 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 @keyframes beat{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.1);opacity:1}}
 .back{opacity:0;transition:opacity .5s}
 .back.in{opacity:1}
-.info .desc{min-height:11.2rem}
+.info .desc{min-height:6.8rem}
 .wait .chips{min-height:3.2rem}
 .wait .info .meta{min-height:2.24rem}
 .fresh .chips,.fresh .info .meta,.fresh .desc,.fresh .people,.fresh .ep,.fresh .more{animation:appear .35s}
@@ -357,10 +359,10 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .logo.dark{filter:brightness(0) invert(1)}
 .bill .title{height:10.6rem}
 .bill .logo{max-width:40rem;max-height:10.2rem}
-.info .title{min-height:13rem;margin:0 0 1.5rem}
-.info .title .kind{margin-bottom:.9rem}
+.info .title{min-height:9rem;margin:0 0 .9rem}
+.info .title .kind{margin-bottom:.5rem}
 .info .title h1{margin:0}
-.info .logo{max-width:48rem;max-height:11rem}
+.info .logo{max-width:40rem;max-height:8rem}
 .rest{position:absolute;top:0;left:0;right:0;bottom:0;background:linear-gradient(90deg,rgba(0,0,0,.92) 20%,rgba(0,0,0,.5));animation:appear .6s}
 .rest.hide{display:none}
 .resting .subs,.resting .nextbox,.resting .status{display:none}
