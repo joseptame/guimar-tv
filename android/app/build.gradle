@@ -8,7 +8,7 @@ if (firmaFile.exists()) firmaFile.withInputStream { firma.load(it) }
 android {
     namespace 'com.guimar.tv'
     compileSdk 35
-    defaultConfig { applicationId 'com.guimar.tv'; minSdk 23; targetSdk 35; versionCode((project.findProperty('guimarCode') ?: '7') as int); versionName '0.1.5'
+    defaultConfig { applicationId 'com.guimar.tv'; minSdk 23; targetSdk 35; versionCode((project.findProperty('guimarCode') ?: '8') as int); versionName '0.1.6'
         // Para probar las actualizaciones sin publicar: -PguimarTest=http://127.0.0.1:5196/
         def prueba = project.findProperty('guimarTest')
         buildConfigField 'String', 'FEED', "\"${prueba ? prueba + 'android.json' : 'https://joseptame.github.io/guimar-tv/android.json'}\""

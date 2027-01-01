@@ -139,14 +139,14 @@ if (shell) {
 function shellCheck() { if (!shellNew && !document.hidden && !document.querySelector('.native')) tellShell({ cmd: 'check' }); }
 if (shell) setInterval(shellCheck, 6 * 36e5);
 function shellUpdate(m) {
-  if (m.state === 'ready') { shellNew = m.name; if (Date.now() - load('updatelater', 1) > 864e5) shellAsk(); }
+  if (m.state === 'ready') { shellNew = m.name; var l = load('updatelater', {}); if (l.name !== m.name || Date.now() - l.at > 864e5) shellAsk(); }
   else if (m.state === 'working') toast('Preparando la actualización…', true);
   else if (m.state === 'permission') toast('Falta permitir que Guimar instale apps. Puedes repetirlo en Ajustes → Acerca de.');
   else if (m.state === 'error') toast('No se ha podido actualizar. Vuelve a probar en Ajustes → Acerca de.');
 }
 function shellAsk() {
   clearTimeout(shellWait); if (layers.length > 1 || document.hidden || document.querySelector('.native')) { shellWait = setTimeout(shellAsk, 5000); return; }
-  save('updatelater', Date.now());
+  save('updatelater', { name: shellNew, at: Date.now() });
   pane('Hay una versión nueva de Guimar', [{ label: 'Actualizar ahora', note: 'Versión ' + shellNew + '. Tus addons y Siguiendo se conservan. La primera vez Android pide permiso: activa Guimar en la lista y, si se cierra, vuelve a abrirlo.', run: function () { tellShell({ cmd: 'update' }); } }, { label: 'Más tarde', note: 'También puedes hacerlo en Ajustes → Acerca de.', run: function () {} }]);
 }
 // Real-Debrid no acepta llamadas desde páginas web: en Android las hace la propia app.
