@@ -62,7 +62,7 @@ for (const f of [...new Set([...fs.readdirSync(path.join(__dirname, 'app')), ...
 // Android: los mismos archivos que lleva el .ipk, menos los que son solo de LG.
 const assets = path.join(__dirname, 'android/app/src/main/assets');
 fs.rmSync(assets, { recursive: true, force: true }); fs.mkdirSync(assets, { recursive: true });
-for (const [f, b] of Object.entries(data)) { const n = path.basename(f); if (!/^(appinfo\.json|icon\.png|largeIcon\.png)$/.test(n) || n === 'icon.png') fs.writeFileSync(path.join(assets, n), b); }
+for (const [f, b] of Object.entries(data)) { const n = path.basename(f); if (!/^(appinfo\.json|play\d+\.png)$/.test(n)) fs.writeFileSync(path.join(assets, n), b); }
 data[`usr/palm/packages/${info.id}/packageinfo.json`] = Buffer.from(JSON.stringify({ app: info.id, id: info.id, loc_name: info.title, package_format_version: 2, vendor: info.vendor, version: info.version }, null, 2));
 const control = `Package: ${info.id}\nVersion: ${info.version}\nSection: misc\nPriority: optional\nArchitecture: all\nInstalled-Size: ${size}\nMaintainer: N/A <nobody@example.com>\nDescription: This is a webOS application.\nwebOS-Package-Format-Version: 2\nwebOS-Packager-Version: x.y.x\n`;
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });

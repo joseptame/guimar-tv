@@ -1,12 +1,13 @@
 {
   "id": "com.guimar.app",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "vendor": "Guimar",
   "type": "web",
   "main": "index.html",
   "title": "Guimar",
-  "icon": "icon.png",
-  "largeIcon": "largeIcon.png",
+  "icon": "play80.png",
+  "largeIcon": "play130.png",
+  "iconColor": "#000000",
   "bgColor": "#0a0a0a",
   "resolution": "1920x1080",
   "disableBackHistoryAPI": true
