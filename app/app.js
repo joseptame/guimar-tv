@@ -1396,5 +1396,21 @@ function notice(head, text) {
 }
 
 /* ---------- Arranque ---------- */
-add(content, h('div', 'msg', 'Cargando Guimar…'));
-loadAddons().then(function () { show('home', true); checkDownloads(); });
+// El logo palpita hasta que Inicio tiene algo que enseñar. Los paquetes antiguos de la tele no lo traen en la página.
+var splash = document.getElementById('splash');
+if (!splash) { splash = h('div'); splash.id = 'splash'; var logo = h('img'); logo.alt = 'Guimar'; logo.src = 'logo.png'; document.body.appendChild(add(splash, logo)); }
+function endSplash() {
+  if (!splash) return; var s = splash; splash = null;
+  s.className = 'out'; setTimeout(function () { s.parentNode.removeChild(s); }, 500);
+}
+document.addEventListener('keydown', function (ev) { // mientras carga, solo vale Atrás
+  if (!splash) return; ev.stopPropagation(); ev.preventDefault();
+  if (ev.keyCode === 461 && window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
+}, true);
+setTimeout(endSplash, 20000); // pase lo que pase, no se queda puesto
+loadAddons().then(function () {
+  show('home', true); checkDownloads();
+  var since = Date.now(), wait = setInterval(function () {
+    if (content.querySelector('.card') || Date.now() - since > 4000) { clearInterval(wait); endSplash(); }
+  }, 100);
+});

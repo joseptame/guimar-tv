@@ -292,3 +292,7 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .lang.doubt{background:none;box-shadow:inset 0 0 0 .15rem #8a6d1f;color:#e5b93c}
 .flag.in{display:inline-block;vertical-align:middle;margin-right:1rem}
 .ytcover{position:absolute;top:0;left:0;right:0;bottom:0}
+#splash{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:90;background:var(--bg);display:flex;align-items:center;justify-content:center;transition:opacity .5s}
+#splash.out{opacity:0;pointer-events:none}
+#splash img{width:20rem;height:20rem;border-radius:2.4rem;animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.1);opacity:1}}

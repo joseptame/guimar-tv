@@ -31,7 +31,9 @@ function ar(files) {
 
 const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8').replace(/\r\n/g, '\n');
 const page = read('app/index.html'), body = page.slice(page.indexOf('<body>') + 6, page.indexOf('<script src="config.js">')).trim();
-const code = { html: body, css: read('app/style.css'), js: read('app/app.js') };
+// El logo de carga queda fuera de #app: así no parpadea cuando entra la versión nueva.
+const splash = (/<div id="splash">.*<\/div>\n/.exec(page) || [''])[0];
+const code = { html: body.replace(splash, ''), css: read('app/style.css'), js: read('app/app.js') };
 const version = crypto.createHash('sha256').update(JSON.stringify(code)).digest('hex').slice(0, 12);
 
 // Dirección de GitHub Pages, deducida del repositorio (o pasada como argumento).
@@ -51,7 +53,7 @@ fs.writeFileSync(path.join(__dirname, 'docs/.nojekyll'), '');
 fs.copyFileSync(path.join(__dirname, 'app/trailer.html'), path.join(__dirname, 'docs/trailer.html')); // la tele lo abre desde aquí
 
 const data = {}; let size = 0;
-const tvPage = page.replace(body, () => '<div id="app">' + body + '</div>').replace('<script src="app.js"></script>', '<script src="arranque.js"></script>');
+const tvPage = page.replace(body, () => splash + '<div id="app">' + body.replace(splash, '') + '</div>').replace('<script src="app.js"></script>', '<script src="arranque.js"></script>');
 const extra = { 'index.html': tvPage, 'arranque.js': `var GUIMAR_URL = ${JSON.stringify(url)}, GUIMAR_VERSION = ${JSON.stringify(version)};\n` + read('tv/arranque.js') };
 for (const f of [...new Set([...fs.readdirSync(path.join(__dirname, 'app')), ...Object.keys(extra)])].sort()) { const b = extra[f] ? Buffer.from(extra[f]) : fs.readFileSync(path.join(__dirname, 'app', f)); size += b.length; data[`usr/palm/applications/${info.id}/${f}`] = b; }
 data[`usr/palm/packages/${info.id}/packageinfo.json`] = Buffer.from(JSON.stringify({ app: info.id, id: info.id, loc_name: info.title, package_format_version: 2, vendor: info.vendor, version: info.version }, null, 2));
