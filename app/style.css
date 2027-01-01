@@ -336,3 +336,17 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .info .title{min-height:13rem;margin:.6rem 0 1.5rem}
 .info .title h1{margin:0}
 .info .logo{max-width:48rem;max-height:13rem}
+.rest{position:absolute;top:0;left:0;right:0;bottom:0;background:linear-gradient(90deg,rgba(0,0,0,.92) 20%,rgba(0,0,0,.5));animation:appear .6s}
+.rest.hide{display:none}
+.resting .subs,.resting .nextbox,.resting .status{display:none}
+.rtop,.rfoot{position:absolute;left:8rem;right:8rem;display:flex;justify-content:space-between;align-items:center}
+.rtop{top:4.2rem;font-size:2rem;color:#c8c8c8}
+.rtop b{font-size:3rem;color:#fff}
+.rinfo{position:absolute;left:8rem;bottom:13rem;width:70rem}
+.rinfo .logo{max-width:46rem;max-height:15rem}
+.rinfo h1{margin:0;font-size:5rem;line-height:1.1}
+.rname{margin:2.4rem 0 1rem;font-size:2.8rem;font-weight:700}
+.rtext{font-size:2rem;line-height:1.5;color:#d4d4d4;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.rbar{position:absolute;left:8rem;right:8rem;bottom:8.5rem;height:.5rem;background:rgba(255,255,255,.25)}
+.rbar .fill{height:100%;background:var(--red)}
+.rfoot{bottom:4.5rem;font-size:1.9rem;font-weight:700}

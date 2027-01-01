@@ -1333,7 +1333,34 @@ function play(s, type, id, title, meta, ep, addon) {
     lastSkip = n; seek(sign * step);
   }
   function released(ev) { if (ev.keyCode === 37 || ev.keyCode === 39) { holdFrom = 0; if (want != null) settle(300); } }
-  function wake() { hud.classList.remove('hide'); clearTimeout(hideTimer); hideTimer = setTimeout(function () { if (!v.paused && top_().el === el) hud.classList.add('hide'); }, 4000); }
+  // Pantalla de pausa: a los 5 s sin tocar nada, con qué se está viendo y a qué hora acabaría.
+  var rest = h('div', 'rest hide'), restTimer, restClock, restBox = null;
+  function hour(ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function resting() { return !rest.classList.contains('hide'); }
+  function awake() { clearTimeout(restTimer); clearInterval(restClock); rest.classList.add('hide'); el.classList.remove('resting'); }
+  function buildRest() {
+    var name = h('div', 'rname', epName ? (ep ? ep + ' · ' : '') + epName : ep || ''), text = h('div', 'rtext', (type === 'series' ? me && (me.overview || me.description) : meta && meta.description) || '');
+    var b = { clock: h('b'), left: h('span'), end: h('span'), fill: h('div', 'fill') };
+    add(rest, add(h('div', 'rtop'), h('span', '', 'En pausa'), b.clock), add(h('div', 'rinfo'), meta ? titleBox(meta) : h('h1', '', title), name, text), add(h('div', 'rbar'), b.fill), add(h('div', 'rfoot'), b.left, b.end));
+    var n = meta && meta.more && meta.more.id; // el capítulo, en español si TMDB lo tiene
+    if (type === 'series' && me && n && tmdbKey()) tmdb('tv/' + n + '/season/' + me.season + '/episode/' + num(me), { language: 'es-ES' }).then(function (t) {
+      if (t.overview) text.textContent = t.overview;
+      if (t.name && !/^Episodio \d+$/.test(t.name)) name.textContent = (ep ? ep + ' · ' : '') + t.name;
+    }).catch(function () {});
+    return b;
+  }
+  function paintRest() {
+    var left = v.duration - v.currentTime, mins = Math.max(1, Math.round(left / 60));
+    restBox.clock.textContent = hour(Date.now()); restBox.fill.style.width = v.currentTime / v.duration * 100 + '%';
+    restBox.left.textContent = 'Quedan ' + (mins < 60 ? '' : Math.floor(mins / 60) + ' h ') + (mins % 60 || mins < 60 ? mins % 60 + ' min' : '');
+    restBox.end.textContent = 'Termina a las ' + hour(Date.now() + left * 1000);
+  }
+  function relax() {
+    if (closed || !v.paused || v.ended || v.error || !ready || want != null || !isFinite(v.duration) || !v.duration || top_().el !== el) return;
+    restBox = restBox || buildRest(); paintRest(); restClock = setInterval(paintRest, 15000);
+    rest.classList.remove('hide'); el.classList.add('resting'); hud.classList.add('hide');
+  }
+  function wake() { awake(); if (v.paused) restTimer = setTimeout(relax, 5000); hud.classList.remove('hide'); clearTimeout(hideTimer); hideTimer = setTimeout(function () { if (!v.paused && top_().el === el) hud.classList.add('hide'); }, 4000); }
   function paint() {
     var t = want == null ? v.currentTime : want, d = v.duration, x = (isFinite(d) && d ? t / d * 100 : 0) + '%';
     fillBar.style.width = x; knob.style.left = x; bubble.style.left = x; bubble.textContent = clock(t); bar.classList.toggle('moving', want != null);
@@ -1398,15 +1425,17 @@ function play(s, type, id, title, meta, ep, addon) {
       ctl('opt', 'link', 'Otro enlace', function () { leave(); streams(type, id, title, meta, ep); }),
       next && ctl('opt', 'next', 'Siguiente episodio', goNext))));
   if (next) { add(nextBox, h('small', '', 'Siguiente episodio · pulsa OK'), h('b', '', next.ep + (next.name ? ' · ' + next.name : ''))); nextBox.onclick = goNext; }
-  add(el, v, hud, subs, status, nextBox);
+  add(el, v, hud, subs, status, nextBox, rest);
   function hidden() { if (document.hidden) remember(); }
   document.addEventListener('keyup', released); document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', remember);
   push(el, function () {
-    closed = true; clearTimeout(hideTimer); clearTimeout(wantTimer); document.removeEventListener('keyup', released); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', remember);
+    closed = true; awake(); clearTimeout(hideTimer); clearTimeout(wantTimer); document.removeEventListener('keyup', released); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', remember);
     if (want != null) v.currentTime = want;
     remember(); v.pause(); v.removeAttribute('src'); v.load();
   });
+  top_().refresh = function () { if (!closed) wake(); }; // al cerrar un menú, vuelve a contar
   top_().onKey = function (k) {
+    if (resting() && k !== 413) { wake(); focus(pp); if (k === 13) { toggle(); return true; } if (k !== 415 && k !== 412 && k !== 417) return true; }
     if (k === 415) { start(); return true; } if (k === 19) { v.pause(); return true; }
     if (k === 413) { pop(); return true; } if (k === 412) { seek(-10); return true; } if (k === 417) { seek(10); return true; }
     if (hud.classList.contains('hide')) {
@@ -1426,7 +1455,10 @@ function play(s, type, id, title, meta, ep, addon) {
     }
     return false;
   };
-  el.onmousemove = wake; v.onclick = function () { toggle(); wake(); };
+  var seenX, seenY; // el navegador avisa de movimiento aunque el puntero esté quieto
+  el.onmousemove = function (ev) { if (ev.screenX === seenX && ev.screenY === seenY) return; seenX = ev.screenX; seenY = ev.screenY; wake(); };
+  rest.onclick = function () { toggle(); wake(); };
+  v.onclick = function () { toggle(); wake(); };
   function state() { pp.replaceChild(icon(v.paused ? 'play' : 'pause'), pp.firstChild); wake(); }
   v.onplay = state; v.onpause = function () { state(); if (!closed) remember(); };
   v.onwaiting = function () { status.textContent = 'Cargando…'; };
