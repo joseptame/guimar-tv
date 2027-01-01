@@ -459,3 +459,24 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .behind{visibility:hidden!important}
 .behind *{visibility:inherit!important}
 .info .kind,.info .meta,.info .desc,.person{text-shadow:0 .1rem .4rem rgba(0,0,0,.85)}
+/* Tamaño de los pósters (Ajustes) */
+.small .hrow .card{width:12rem}
+.small .card.all{height:18rem;line-height:18rem}
+.small .hrow .name{font-size:1.3rem}
+.large .hrow .card{width:19rem}
+.large .card.all{height:28.5rem;line-height:28.5rem}
+.small .grid{grid-template-columns:repeat(8,1fr)}
+.small .results .grid{grid-template-columns:repeat(5,1fr)}
+.large .grid{grid-template-columns:repeat(5,1fr)}
+.large .results .grid{grid-template-columns:repeat(3,1fr)}
+.shelf{margin:2rem 0 0 -1rem;padding-left:1rem;overflow:hidden}
+@supports not (display:grid){
+.small .grid>*,.small .grid>*:nth-child(n){width:calc((100% - 18.3rem)/8);margin-right:2.6rem}
+.small .grid>*:nth-child(8n){margin-right:0}
+.small .results .grid>*,.small .results .grid>*:nth-child(n){width:calc((100% - 10.5rem)/5);margin-right:2.6rem}
+.small .results .grid>*:nth-child(5n){margin-right:0}
+.large .grid>*,.large .grid>*:nth-child(n){width:calc((100% - 10.5rem)/5);margin-right:2.6rem}
+.large .grid>*:nth-child(5n){margin-right:0}
+.large .results .grid>*,.large .results .grid>*:nth-child(n){width:calc((100% - 5.3rem)/3);margin-right:2.6rem}
+.large .results .grid>*:nth-child(3n){margin-right:0}
+}

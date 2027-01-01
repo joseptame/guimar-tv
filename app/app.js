@@ -645,6 +645,16 @@ function settingsView() {
         add(typed, h('p', '', 'Escribe el enlace de instalación, el que termina en manifest.json, y pulsa Intro.'), line));
     }],
     quality: ['Calidades', '', function () { qualitySettings(body, count); }],
+    posters: ['Pósters', '', function () {
+      var row = h('div', 'pills'), shelf = h('div', 'hrow shelf'), x = catalogs('movie').filter(browsable)[0];
+      var all = POSTERS.map(function (name, n) { var b = focusable('div', 'pill', null, function () { posterSize(n); mark(); }); add(row, add(b, h('span', '', name))); return b; });
+      function mark() { var now = posterSize(); all.forEach(function (b, n) { b.classList.toggle('on', n === now); }); size(); }
+      add(body, h('h2', '', 'Tamaño de los pósters'), h('p', '', 'Se aplica en Inicio, Descubrir, Siguiendo, Buscar y las fichas de este aparato.'), row, shelf); mark();
+      if (x) ask(x.a, 'catalog', x.c.type, x.c.id).then(function (r) {
+        if (!here('posters')) return;
+        (r.metas || []).slice(0, 10).forEach(function (m) { var p = h('div', 'poster'), i = h('img'); i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = m.poster || ''; add(shelf, add(h('div', 'card'), add(p, h('div', 'noimg', m.name), i), h('div', 'name', m.name))); });
+      }).catch(function () {}); // sin muestra también se puede elegir
+    }],
     subs: ['Subtítulos', 'Tamaño, color y fondo', function () {
       var demo = h('div', 'subs'), line = h('span', '', 'Así se verán tus subtítulos'), shot = h('div', 'demo'); add(demo, line);
       function look() { var s = subStyle(); demo.className = 'subs size' + s.size + ' color' + s.color + ' back' + s.back + ' place' + s.place; }
@@ -677,6 +687,7 @@ function settingsView() {
     }]
   };
   function count() { var n = hiddenQualities().length; subtitle.quality.textContent = !n ? 'Se muestran todas' : n === 1 ? '1 oculta' : n + ' ocultas'; }
+  function size() { subtitle.posters.textContent = POSTERS[posterSize()]; }
   function open(name) {
     clearTimeout(timer); if (opened === name) return; opened = setAt = name; clear(body); body.scrollTop = 0;
     [].forEach.call(secs.children, function (s) { s.classList.toggle('on', s.name_ === name); }); SECTIONS[name][2]();
@@ -687,7 +698,7 @@ function settingsView() {
     s.addEventListener('focus', function () { clearTimeout(timer); timer = setTimeout(function () { if (document.activeElement === s) open(k); }, 120); });
     add(secs, add(s, h('b', '', SECTIONS[k][0]), subtitle[k] = h('small', '', SECTIONS[k][1])));
   });
-  count(); open(setAt);
+  count(); size(); open(setAt);
 }
 function settingsMove(cur, dir) { // devuelve true si ya ha movido la selección
   var body = content.querySelector('.setbody'), secs = content.querySelector('.secs'); if (!body || layers.length > 1) return false;
@@ -1751,6 +1762,13 @@ var SUBS = {
   back: ['Fondo', ['Sin fondo', 'Suave', 'Negro'], 0],
   place: ['Posición', ['Abajo', 'Más arriba'], 0]
 };
+var POSTERS = ['Pequeños', 'Normales', 'Grandes'];
+function posterSize(n) { // sin argumento, aplica el guardado
+  if (n !== undefined) save('posters', { size: n });
+  var now = load('posters', {}).size, c = document.documentElement.classList; if (!POSTERS[now]) now = 1;
+  c.toggle('small', now === 0); c.toggle('large', now === 2); return now;
+}
+posterSize();
 function subStyle() { var s = load('subs', {}), out = {}; Object.keys(SUBS).forEach(function (k) { out[k] = SUBS[k][1][s[k]] ? s[k] : SUBS[k][2]; }); return out; }
 function resolution(w, t) { return w >= 7000 || t >= 4000 ? 3 : w >= 3000 || t >= 2000 ? 2 : w >= 1700 || t >= 1000 ? 1 : w >= 1200 || t >= 700 ? 0 : -1; }
 function play(s, type, id, title, meta, ep, addon) {
