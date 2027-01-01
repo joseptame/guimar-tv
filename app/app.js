@@ -87,6 +87,12 @@ function catName(c) { return NAMES[c.name] || c.name || c.id; }
 function slim(m) { return { id: m.id, type: m.type, name: m.name, poster: m.poster, background: m.background, description: m.description, imdbRating: m.imdbRating, releaseInfo: m.releaseInfo || m.year }; }
 function followed(id) { return load('library', []).filter(function (i) { return i.id === id; })[0]; }
 function unfollow(id) { save('library', load('library', []).filter(function (i) { return i.id !== id; })); }
+// Quitar a mano de Siguiendo: se olvida también por dónde iba, en la película o en todos los episodios.
+function forget(id) {
+  var rec = followed(id) || {}, show = rec.type === 'series' && rec.video ? rec.video.split(':').slice(0, -2).join(':') : '', p = load('progress', {});
+  Object.keys(p).forEach(function (k) { if (k === id || k === rec.video || k.indexOf(id + ':') === 0 || (show && k.indexOf(show + ':') === 0)) delete p[k]; });
+  save('progress', p); unfollow(id);
+}
 function follow(m, extra) {
   var old = followed(m.id) || {};
   var rest = load('library', []).filter(function (i) { return i.id !== m.id; });
@@ -275,7 +281,7 @@ function card(m) {
   if (m.type === 'movie' || followed(m.id)) e.hold = function () {
     if (!followed(m.id)) { if (m.type === 'movie') mark(); return; }
     var near = around(e);
-    pane(m.name, [{ label: 'Quitar de ' + (m.type === 'movie' ? 'Películas siguiendo' : 'Series siguiendo'), run: function () { unfollow(m.id); toast('Quitado de Siguiendo', true); settle(e, near); } }]
+    pane(m.name, [{ label: 'Quitar de ' + (m.type === 'movie' ? 'Películas siguiendo' : 'Series siguiendo'), run: function () { forget(m.id); toast('Quitado de Siguiendo', true); settle(e, near); } }]
       .concat(m.type === 'movie' ? [{ label: load('watched', {})[m.id] ? 'Quitar la marca de vista' : 'Marcar como vista', run: mark }] : [], [{ label: 'Cancelar', run: function () {} }]));
   };
   add(p, h('div', 'noimg', m.name));
@@ -758,8 +764,8 @@ function detail(m) {
     if (x.more && x.more.on.length) add(meta, h('span', '', 'En ' + x.more.on.join(' y ')));
     full = Object.assign({}, x, { id: m.id, type: m.type, poster: poster });
     var fav = focusable('div', 'btn', followed(m.id) ? 'Siguiendo' : 'Seguir', function () {
-      if (followed(m.id)) unfollow(m.id); else follow(full);
-      fav.textContent = followed(m.id) ? 'Siguiendo' : 'Seguir';
+      if (followed(m.id)) forget(m.id); else follow(full);
+      draw(now[0], now[1]); focus([].filter.call(el.querySelectorAll('.acts .btn'), function (b) { return /^(Seguir|Siguiendo)$/.test(b.textContent); })[0]);
     });
     var yt = trailerOf(x), series = m.type === 'series', eps = h('div'), rec = followed(m.id) || {}, resume = rec.video && (rec.t || (series && rec.ep));
     var seen = !series && !!load('watched', {})[m.id];
