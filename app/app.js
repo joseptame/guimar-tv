@@ -1431,7 +1431,7 @@ function nextOf(meta, id) { // siguiente episodio ya estrenado, sin contar espec
   function n(v) { return v.episode || v.number || 0; }
   var list = ((meta && meta.videos) || []).filter(function (v) { return v.season > 0; }).sort(function (a, b) { return a.season - b.season || n(a) - n(b); });
   var i = list.findIndex(function (v) { return v.id === id; }), v = i >= 0 && list[i + 1], d = v && (v.released || v.firstAired);
-  return v && !(d && new Date(d) > new Date()) ? { id: v.id, ep: 'T' + v.season + ' E' + n(v), name: v.title || v.name || '' } : null;
+  return v && !(d && new Date(d) > new Date()) ? { id: v.id, ep: 'T' + v.season + ' E' + n(v), name: v.title || v.name || '', still: v.thumbnail } : null;
 }
 // Reproduce con el mismo enlace (o el mismo grupo, para otro episodio) que la última vez. Se pide de nuevo al addon
 // en lugar de guardar la dirección, que puede caducar o llevar claves. Si no aparece, se abre la lista.
@@ -1649,7 +1649,34 @@ function play(s, type, id, title, meta, ep, addon) {
       ctl('opt', 'link', 'Otro enlace', function () { leave(); streams(type, id, title, meta, ep); }),
       ctl('opt', 'info', 'Info', info),
       next && ctl('opt', 'next', 'Siguiente episodio', goNext))));
-  if (next) { add(nextBox, h('small', '', 'Siguiente episodio · pulsa OK'), h('b', '', next.ep + (next.name ? ' · ' + next.name : ''))); nextBox.onclick = goNext; }
+  // Tarjeta del siguiente episodio en los últimos 40 s. Con «Ver créditos» se quita y al acabar se vuelve a la ficha.
+  var credits = false, nextAt = 0, nextParts = null;
+  function buildNext() { // un poco antes de que haga falta, para que la imagen ya esté
+    var n = /T(\d+) E(\d+)/.exec(next.ep), show = meta && meta.more && meta.more.id, pic = h('div', 'npic'), name = h('b');
+    function called(t) { name.textContent = next.ep + (t ? ' · ' + t : ''); }
+    function photo(list) {
+      list = list.filter(Boolean); if (!list.length) return pic.classList.add('hide');
+      var i = h('img'); i.alt = ''; i.onload = function () { add(clear(pic), i); }; i.onerror = function () { photo(list.slice(1)); }; i.src = list[0];
+    }
+    nextParts = { left: h('small'), fill: h('div'), acts: [h('div', 'btn', '▶  Ver ya'), h('div', 'btn', 'Ver créditos')] };
+    nextParts.acts[0].onclick = goNext; nextParts.acts[1].onclick = stay;
+    add(nextBox, pic, add(h('div', 'ntext'), nextParts.left, name, add(h('div', 'nacts'), nextParts.acts[0], nextParts.acts[1])), add(h('div', 'nbar'), nextParts.fill));
+    called(next.name); pickNext(0);
+    (n && show && tmdbKey() ? tmdb('tv/' + show + '/season/' + n[1] + '/episode/' + n[2], { language: 'es-ES' }) : Promise.reject()).then(function (t) {
+      if (t.name && !/^Episodio \d+$/.test(t.name)) called(t.name);
+      return t.still_path && 'https://image.tmdb.org/t/p/w500' + t.still_path;
+    }).catch(function () {}).then(function (still) { photo([still, next.still, meta && meta.background]); });
+  }
+  function pickNext(n) { nextAt = n; nextParts.acts.forEach(function (b, i) { b.classList.toggle('sel', i === n); }); }
+  function stay() { credits = true; nextBox.classList.add('hide'); }
+  function nextShown() { return !nextBox.classList.contains('hide'); }
+  function paintNext() {
+    var left = v.duration - v.currentTime; if (!next || !(v.duration > 300)) return;
+    if (left < 90 && !nextParts) buildNext();
+    if (left > 45) credits = false; // se ha vuelto atrás
+    var on = left < 40 && !credits; if (on && !nextShown()) pickNext(0); nextBox.classList.toggle('hide', !on);
+    if (on) { nextParts.left.textContent = 'Siguiente episodio en ' + Math.max(0, Math.ceil(left)) + ' s'; nextParts.fill.style.width = Math.min(100, (40 - left) / 40 * 100) + '%'; }
+  }
   add(el, v, hud, subs, status, nextBox, rest);
   function hidden() { if (document.hidden) remember(); }
   document.addEventListener('keyup', released); document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', remember);
@@ -1663,9 +1690,13 @@ function play(s, type, id, title, meta, ep, addon) {
     if (resting() && k !== 413) { wake(); focus(pp); if (k === 13) { toggle(); return true; } if (k !== 415 && k !== 412 && k !== 417) return true; }
     if (k === 415) { start(); return true; } if (k === 19) { v.pause(); return true; }
     if (k === 413) { pop(); return true; } if (k === 412) { seek(-10); return true; } if (k === 417) { seek(10); return true; }
+    if (nextShown() && (k === 27 || k === 8 || k === 461)) { stay(); return true; }
     if (hud.classList.contains('hide')) {
       if (k === 27 || k === 8 || k === 461) return false;
-      if (k === 13 && !nextBox.classList.contains('hide')) { goNext(); return true; }
+      if (nextShown()) {
+        if (k === 13) { if (nextAt) stay(); else goNext(); return true; }
+        if (k === 37 || k === 39) { pickNext(k === 37 ? 0 : 1); return true; }
+      }
       wake(); if (k === 37 || k === 39) { focus(bar); scrub(k === 37 ? -1 : 1); } else { focus(pp); if (k === 13) toggle(); }
       return true;
     }
@@ -1705,11 +1736,11 @@ function play(s, type, id, title, meta, ep, addon) {
     paint();
   };
   v.onerror = function () { if (!closed) warn(navigator.onLine === false ? 'No hay conexión a internet.' : v.error && v.error.code === 2 ? 'Se ha cortado la conexión con el vídeo. Pulsa «Otro enlace» o vuelve a entrar.' : 'Este dispositivo no puede reproducir el enlace. Pulsa «Otro enlace».'); };
-  v.onended = function () { if (fake) return; if (next) goNext(); else { ended = true; leave(); } };
+  v.onended = function () { if (fake) return; if (next && !credits) goNext(); else { ended = true; leave(); } };
   v.ontimeupdate = function () {
     var t = v.currentTime; resume(); paint();
     drawSubs();
-    nextBox.classList.toggle('hide', !(next && v.duration > 300 && v.duration - t < 40));
+    paintNext();
     if (Math.abs(t - lastSave) > 5) { lastSave = t; remember(); }
   };
   dress(); v.src = s.url; slowly(); start(); focus(pp); wake();

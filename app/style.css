@@ -220,10 +220,21 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .results.busy{opacity:.55}
 .settings .legal{margin-top:2rem;font-size:1.2rem}
 .acts .btn{margin-bottom:.8rem}
-.nextbox{position:absolute;right:5rem;bottom:18rem;max-width:44rem;padding:1.5rem 2.2rem;border-radius:1rem;background:rgba(15,15,15,.94);border:.2rem solid var(--red);cursor:pointer}
-.nextbox.hide{display:none}
-.nextbox small{display:block;color:#c8c8c8}
-.nextbox b{font-size:1.9rem}
+.nextbox{position:absolute;right:4rem;bottom:4.5rem;width:30rem;border-radius:1rem;overflow:hidden;background:#101010;box-shadow:0 1rem 3rem rgba(0,0,0,.8);animation:appear .3s}
+.nextbox.hide,.npic.hide{display:none}
+.hud:not(.hide) ~ .nextbox{bottom:18rem}
+.npic{position:relative;height:14.5rem;background:#1c1c1c}
+.npic img{display:block;width:100%;height:100%;object-fit:cover}
+.npic:after{content:"";position:absolute;left:0;right:0;bottom:0;height:6rem;background:linear-gradient(rgba(16,16,16,0),#101010)}
+.ntext{padding:.4rem 1.6rem 1.5rem}
+.ntext small{display:block;color:#b5b5b5;font-size:1.3rem}
+.ntext b{display:block;margin:.3rem 0 1.1rem;font-size:1.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nacts{display:flex}
+.nacts .btn{flex:1;margin:0;padding:.6rem 1rem;font-size:1.4rem;text-align:center;cursor:pointer}
+.nacts .btn+.btn{flex:none;margin-left:.8rem}
+.nacts .sel{background:#fff;border-color:#fff;color:#111}
+.nbar{height:.4rem;background:#333}
+.nbar div{height:100%;width:0;background:var(--red)}
 .tabs .pill{margin:0 0 0 .9rem}
 .hint{padding-top:20rem;text-align:center}
 .hint h2{margin:0 0 1rem;font-size:3.2rem}
