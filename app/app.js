@@ -989,6 +989,11 @@ var views = {
         f[0].style.display = f[0].row.children.length ? '' : 'none'; // vacía: no ocupa sitio
       });
     }
+    // Al llegar fechas nuevas se recoloca la fila, salvo que se esté en ella.
+    onNews = function () {
+      if (my !== request || fs.row.contains(document.activeElement)) return; var cards = [].slice.call(fs.row.children);
+      following_('series').forEach(function (m) { var c = cards.filter(function (e) { return e.meta && e.meta.id === m.id; })[0]; if (c) fs.row.appendChild(c); });
+    };
     following(); onReturn = function () { following(); checkNews(); }; setTimeout(checkNews, 2500);
     if (rows.querySelector('.card')) ready = true;
     if (pm) remote(pm, 'Películas populares');
@@ -1375,12 +1380,19 @@ function newsOf(m, cache, watched) {
   if (isRecent(due[3])) c.eps.slice(i).forEach(function (e) { if (e[3] && e[3] <= now && !w[e[0]] && !(e[0] === m.video && m.t)) out.count++; });
   return out;
 }
-function following_(only) { // títulos seguidos, con las series que tienen algo nuevo primero
+// Al día: todo lo estrenado está visto. Un capítulo sin fecha detrás de otros con fecha es que aún no se ha anunciado.
+function upToDate(m, c, w) {
+  var n = m.news || {}, all = (c[m.id] || {}).eps || [];
+  if (n.done || n.next) return true;
+  if (n.due) return !n.due[3] && all.some(function (e) { return e[3] && (e[1] < n.due[1] || (e[1] === n.due[1] && e[2] < n.due[2])); });
+  return !!(m.video && w[m.video]);
+}
+function following_(only) { // títulos seguidos: primero las series con algo nuevo, luego las pendientes y al final las que se llevan al día
   var c = load('episodes', {}), w = load('watched', {});
   var l = load('library', []).filter(function (m) { return !only || only === 'all' || (only === 'series') === (m.type === 'series'); });
   l.forEach(function (m) { if (m.type === 'series') m.news = newsOf(m, c, w); });
-  function has(m) { return !!(m.news && m.news.count); }
-  return l.filter(has).concat(l.filter(function (m) { return !has(m); }));
+  function rank(m) { return m.type !== 'series' ? 1 : m.news.count ? 0 : upToDate(m, c, w) ? 2 : 1; }
+  return [0, 1, 2].reduce(function (all, r) { return all.concat(l.filter(function (m) { return rank(m) === r; })); }, []);
 }
 function announce(card, news) {
   var p = card.querySelector('.poster'), old = p.querySelector('.newep,.nextep'), sub = card.querySelector('.sub'), text = '';
@@ -1401,7 +1413,7 @@ function catchUp() {
   });
   if (changed) save('library', l);
 }
-var newsBusy = false;
+var newsBusy = false, onNews = null;
 function checkNews() { // de una en una y sin prisa, para no estorbar a la tele
   if (newsBusy) return; newsBusy = true; catchUp();
   var c = load('episodes', {}), now = Date.now();
@@ -1412,7 +1424,7 @@ function checkNews() { // de una en una y sin prisa, para no estorbar a la tele
   });
   function calendar() { var e = content.querySelector('.cals'); if (e) e.redraw(); }
   (function step() {
-    var m = todo.shift(); if (!m) { newsBusy = false; calendar(); return; }
+    var m = todo.shift(); if (!m) { newsBusy = false; calendar(); if (onNews) onNews(); return; }
     if (document.querySelector('video,.native')) { newsBusy = false; return; } // mientras se ve algo, nada
     var from = addons.filter(function (a) { return supports(a, 'meta', m.type, m.id); });
     (function next(n) {
