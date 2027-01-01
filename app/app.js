@@ -1036,9 +1036,7 @@ function youtubeApp(yt) {
 var noEmbed = false; // esta tele no puede con el reproductor incrustado: no se vuelve a esperar
 function trailer(yt, name) {
   if (noEmbed) return youtubeApp(yt);
-  var el = h('div', 'layer player'), f = h('iframe', 'yt'), status = h('div', 'status', 'Cargando tráiler…'), over = false, timer, hideTimer;
-  var close = focusable('div', 'btn ytclose', 'Cerrar tráiler', pop);
-  function wake() { close.style.opacity = 1; clearTimeout(hideTimer); hideTimer = setTimeout(function () { close.style.opacity = 0; }, 4000); }
+  var el = h('div', 'layer player'), f = h('iframe', 'yt'), status = h('div', 'status', 'Cargando tráiler…'), over = false, timer, cover = h('div', 'ytcover');
   function fail(always) { if (over) return; if (always) noEmbed = true; pop(); youtubeApp(yt); }
   function heard(ev) {
     var d = ev.data; if (over || ev.source !== f.contentWindow || !d || !d.guimar) return;
@@ -1052,14 +1050,13 @@ function trailer(yt, name) {
   f.allow = 'autoplay; encrypted-media'; f.title = 'Tráiler de ' + name;
   f.src = (window.GUIMAR_URL || '') + 'trailer.html#' + yt;
   window.addEventListener('message', heard);
-  push(add(el, f, h('div', 'ytcover'), status, close), function () { over = true; clearTimeout(timer); clearTimeout(hideTimer); window.removeEventListener('message', heard); });
+  push(add(el, f, cover, status), function () { over = true; clearTimeout(timer); window.removeEventListener('message', heard); });
   top_().onKey = function (k) {
-    wake();
     if (k === 13 || k === 415 || k === 19) { tell({ cmd: 'toggle' }); return true; }
     if (k === 37 || k === 39) { tell({ cmd: 'seek', by: k === 37 ? -10 : 10 }); return true; }
     return k === 38 || k === 40;
   };
-  el.onmousemove = wake; focus(close); wake();
+  cover.onclick = function () { tell({ cmd: 'toggle' }); }; // OK con el puntero del mando
   timer = setTimeout(function () { fail(true); }, 12000);
 }
 

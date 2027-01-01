@@ -292,4 +292,3 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .lang.doubt{background:none;box-shadow:inset 0 0 0 .15rem #8a6d1f;color:#e5b93c}
 .flag.in{display:inline-block;vertical-align:middle;margin-right:1rem}
 .ytcover{position:absolute;top:0;left:0;right:0;bottom:0}
-.ytclose{transition:opacity .4s}
