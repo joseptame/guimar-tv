@@ -22,7 +22,7 @@ body{background:var(--bg);color:var(--text);font:1.6rem/1.4 "LG Smart UI","Segoe
 .deep #content{opacity:0}
 .deep #side{pointer-events:auto}
 .deep .nav svg{filter:drop-shadow(0 0 .3rem #000)}
-.detail~.layer:not(.detail),.detail~.over{z-index:2}
+.detail~.layer:not(.detail),.detail~.over,.detail~.pane{z-index:2}
 #toast{z-index:3}
 .over #main{z-index:5}
 .hour{position:absolute;top:2.4rem;right:4rem;z-index:1;font-size:2.4rem;font-weight:600;text-shadow:0 0 .8rem #000,0 0 .3rem #000}
