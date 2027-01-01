@@ -582,6 +582,7 @@ var views = {
   settings: function () {
     request++;
     var s = h('div', 'scroll settings'); add(content, add(h('div', 'bar'), h('h1', '', 'Ajustes'), h('div', 'rule')), s);
+    qualitySettings(s);
     add(s, h('h2', '', 'Añadir con el móvil'), h('p', '', 'Escanea un código QR, acepta en Stremio y Guimar traerá todos los addons de tu cuenta.'),
       focusable('div', 'btn main', 'Mostrar código QR', function () { importQR(function () { show('settings', true); }); }));
     add(s, h('h2', '', 'Añadir con un enlace'), h('p', '', 'Pega el enlace de instalación del addon (termina en manifest.json). Se guarda solo en este dispositivo. El enlace de Torrentio incluye tu clave de Real-Debrid: no lo compartas.'));
@@ -959,6 +960,37 @@ function bySize(list, lang) {
   function mixed(d) { return lang === 'es' && (d.doubt || d.langs.indexOf('mx') >= 0) ? 1 : 0; } // con Español marcado, primero el castellano seguro
   return list.map(function (d, n) { return { d: d, n: n, mb: mb(d), x: mixed(d) }; }).sort(function (a, b) { return a.x - b.x || b.mb - a.mb || a.n - b.n; }).map(function (x) { return x.d; });
 }
+// Calidades que se pueden ocultar en Ajustes: clave, nombre y cómo se reconoce en el texto del enlace.
+var QUALITIES = {
+  'Resolución': [['8k', '8K', /4320p|\b8k\b/i], ['4k', '4K', /2160p|\b4k\b|\buhd\b/i], ['1080', '1080p', /1080[pi]/i], ['720', '720p', /720p/i], ['sd', '480p o menos', /\b(480|576|360|240)[pi]\b/i],
+    ['cam', 'Grabado en cine', /\b(hd-?cam(rip)?|cam-?rip|telesync|hd-?ts|ts-?rip|telecine|hd-?tc|(dvd|hd)?-?screener|dvd-?scr)\b/i, /\bCAM\b|[ .\-\[(]TS[ .\-\])]/], ['none', 'Sin indicar']],
+  'Formato': [['dv', 'Dolby Vision', /\bDV\b|dolby.?vision|\bdovi\b/i], ['hdr', 'HDR', /\bhdr(10)?(\+|plus)?(?![a-z0-9])/i], ['remux', 'REMUX', /remux/i], ['3d', '3D', /\b3d\b|\bh?-?(sbs|ou)\b.*\b3d\b/i], ['av1', 'AV1', /\bav1\b/i]]
+};
+function qualities(text) { // solo cuenta una resolución, la mayor; «Sin indicar» si no hay ninguna
+  var out = []; text = text.replace(/_/g, ' ');
+  function is(q) { return q[2] && q[2].test(text) || q[3] && q[3].test(text); }
+  QUALITIES['Resolución'].slice(0, 5).some(function (q) { return is(q) && out.push(q[0]); });
+  if (!out.length) out.push('none');
+  if (is(QUALITIES['Resolución'][5])) out.push('cam');
+  QUALITIES.Formato.forEach(function (q) { if (is(q)) out.push(q[0]); });
+  return out;
+}
+function qualitySettings(box) {
+  add(box, h('h2', '', 'Calidades'), h('p', '', 'Pulsa una para mostrarla u ocultarla en la lista de enlaces. Se guarda al momento en este dispositivo.'));
+  Object.keys(QUALITIES).forEach(function (group) {
+    var row = h('div', 'pills quals'); add(box, h('div', 'qlabel', group), row);
+    QUALITIES[group].forEach(function (q) {
+      var b = focusable('div', 'pill', null, function () {
+        var off = hiddenQualities(), i = off.indexOf(q[0]); if (i < 0) off.push(q[0]); else off.splice(i, 1);
+        save('hideq', off); paint();
+      });
+      function paint() { var off = hiddenQualities().indexOf(q[0]) >= 0; b.classList.toggle('off', off); b.textContent = (off ? '✕  ' : '✓  ') + q[1]; }
+      paint(); add(row, b);
+    });
+  });
+}
+function hiddenQualities() { return load('hideq', ['cam', '3d', 'av1']); }
+function allowed(q) { var off = hiddenQualities(); return !q.some(function (k) { return off.indexOf(k) >= 0; }); }
 function describe(s, addon) {
   var hints = s.behaviorHints || {}, body = s.title || s.description || '', text = [s.name, body, hints.filename].filter(Boolean).join('\n');
   var langs = [], tags = [], m, flag = /\uD83C([\uDDE6-\uDDFF])\uD83C([\uDDE6-\uDDFF])/g;
@@ -974,11 +1006,13 @@ function describe(s, addon) {
   var doubt = langs.indexOf('es') >= 0 && !SURE.test(spoken); // puede ser latino
   function tag(re, name) { if (re.test(text)) tags.push(name); }
   if (/4320p|\b8k\b/i.test(text)) tags.push('8K'); else if (/2160p|\b4k\b|\buhd\b/i.test(text)) tags.push('4K'); else if (/1080p/i.test(text)) tags.push('1080p'); else if (/720p/i.test(text)) tags.push('720p');
+  var qual = qualities(text);
+  if (qual.indexOf('sd') >= 0) tags.push('SD'); if (qual.indexOf('cam') >= 0) tags.push('CAM'); if (qual.indexOf('3d') >= 0) tags.push('3D'); if (qual.indexOf('av1') >= 0) tags.push('AV1');
   tag(/\bDV\b|dolby.?vision/i, 'Dolby Vision');
   if (/hdr10\+|hdr10plus/i.test(text)) tags.push('HDR10+'); else tag(/\bhdr(10)?\b/i, 'HDR');
   tag(/remux/i, 'REMUX'); tag(/atmos/i, 'Atmos'); tag(/truehd/i, 'TrueHD'); tag(/\bdts\b/i, 'DTS');
   var size = /([\d.,]+)\s?([GM]i?B)\b/i.exec(text), seeds = /\uD83D\uDC64\s*(\d+)/.exec(text);
-  return { s: s, addon: addon, langs: langs, doubt: doubt, multi: /\bmulti\b/i.test(spoken), dual: /\bdual\b/i.test(spoken), tags: tags, size: size && size[1] + ' ' + size[2].toUpperCase(), seeds: seeds && seeds[1],
+  return { s: s, addon: addon, qual: qual, langs: langs, doubt: doubt, multi: /\bmulti\b/i.test(spoken), dual: /\bdual\b/i.test(spoken), tags: tags, size: size && size[1] + ' ' + size[2].toUpperCase(), seeds: seeds && seeds[1],
     file: hints.filename || body.split('\n')[0] || (s.name || '').replace(/\n/g, ' '), name: (s.name || addon).replace(/\n/g, ' ') };
 }
 function flagOf(l, doubt) {
@@ -1010,7 +1044,7 @@ function needAddon(type, id, title, meta, ep) {
 function streams(type, id, title, meta, ep) {
   var src = addons.filter(function (a) { return supports(a, 'stream', type, id); }), closed = false, pending = src.length, torrents = 0;
   if (!src.length) return needAddon(type, id, title, meta, ep);
-  var found = src.map(function () { return []; }), failed = [], only = null, lang = 'es'; // siempre se empieza por español
+  var found = src.map(function () { return []; }), failed = [], only = null, every = false, lang = 'es'; // siempre se empieza por español
   var el = h('div', 'pane wide'), bar = h('div', 'filters'), info = h('div', 'msg'), list = h('div', 'list');
   add(el, h('h2', '', 'Elige un enlace'), bar, list);
   push(el, function () { closed = true; }); document.activeElement.blur();
@@ -1019,7 +1053,7 @@ function streams(type, id, title, meta, ep) {
     add(bar, add(b, add(h('span'), flag && h('em', 'flag in fl-' + flag), document.createTextNode(label)), h('i')));
   }
   function draw(refocus) {
-    var a = document.activeElement, at = [].indexOf.call(bar.children, a), cur = a && a.link, all = readyFirst(bySize([].concat.apply([], found), lang));
+    var a = document.activeElement, at = [].indexOf.call(bar.children, a), cur = a && a.link, raw = readyFirst(bySize([].concat.apply([], found), lang)), all = every ? raw : raw.filter(function (d) { return allowed(d.qual); });
     clear(bar); clear(list);
     choose(only || 'Todos los addons', function () {
       var names = []; all.forEach(function (d) { if (names.indexOf(d.addon) < 0) names.push(d.addon); });
@@ -1034,16 +1068,20 @@ function streams(type, id, title, meta, ep) {
       function set(l) { lang = l; draw(1); }
       return [{ label: 'Cualquier audio', sel: !lang, run: function () { set(null); } }].concat(have.map(function (l) { return { label: LANGS[l][0], flag: l, sel: l === lang, run: function () { set(l); } }; }));
     }, lang);
-    var shown = all.filter(function (d) { return (!only || d.addon === only) && (!lang || d.langs.indexOf(lang) >= 0); }), target = null;
+    function fits(d) { return (!only || d.addon === only) && (!lang || d.langs.indexOf(lang) >= 0); }
+    var shown = all.filter(fits), target = null, hid = raw.filter(function (d) { return fits(d) && !allowed(d.qual); }).length;
+    function flip() { every = !every; draw(2); }
+    if (hid) add(bar, focusable('div', 'btn hid', every ? 'Volver a ocultar ' + hid : hid + (hid > 1 ? ' ocultos' : ' oculto') + ' por calidad', flip));
     shown.forEach(function (d) { var r = linkRow(d, function () { open(d.s, type, id, title, meta, ep, d.addon); }); r.link = d; if (d === cur) target = r; add(list, r); });
     var notes = [], rest = all.filter(function (d) { return !only || d.addon === only; }).length;
+    if (!pending && !shown.length && hid) add(list, focusable('div', 'btn', hid > 1 ? 'Ver los ' + hid + ' enlaces ocultos' : 'Ver el enlace oculto', function () { every = true; draw(2); }));
     if (!pending && !shown.length && lang && rest) add(list, focusable('div', 'btn', 'Ver los ' + rest + ' enlaces con cualquier audio', function () { lang = null; draw(1); }));
     if (pending) notes.push('Buscando enlaces…');
-    else if (!shown.length) notes.push(rest && lang ? 'Ningún enlace indica audio en ' + LANGS[lang][0].toLowerCase() + '. Puede que alguno lo tenga sin indicarlo.' : all.length ? 'Ningún enlace coincide con los filtros.' : torrents ? 'Solo hay torrents directos, que Guimar no reproduce. Configura Real-Debrid en la página del addon y añade ese enlace.' : 'No hay enlaces para este título.');
+    else if (!shown.length) notes.push(hid ? 'Los enlaces que hay tienen calidades que has ocultado en Ajustes.' : rest && lang ? 'Ningún enlace indica audio en ' + LANGS[lang][0].toLowerCase() + '. Puede que alguno lo tenga sin indicarlo.' : raw.length ? 'Ningún enlace coincide con los filtros.' : torrents ? 'Solo hay torrents directos, que Guimar no reproduce. Configura Real-Debrid en la página del addon y añade ese enlace.' : 'No hay enlaces para este título.');
     if (failed.length) notes.push('Sin respuesta: ' + failed.join(', ') + '.');
     info.textContent = notes.join(' '); add(list, info);
     // No mover la selección si hay un menú abierto encima.
-    var next = refocus != null ? bar.children[refocus] : target || (at >= 0 ? bar.children[at] : list.querySelector('.f') || (pending ? null : bar.children[lang ? 1 : 0]));
+    var next = refocus != null ? bar.children[refocus] || bar.lastChild : target || (at >= 0 ? bar.children[at] || bar.lastChild : list.querySelector('.f') || (pending ? null : bar.children[lang ? 1 : 0]));
     if (top_().el === el) focus(next);
     else layers.forEach(function (l) { if (l.el === el) l.last = next; });
   }
@@ -1121,13 +1159,13 @@ function autoplay(type, id, title, meta, ep, src) {
     if (closed) return;
     var list = readyFirst([].concat.apply([], all).filter(function (s) { return /^https?:/.test(s.url || ''); }).map(function (s) { return { s: s, k: linkKey(s, src.addon) }; }));
     function find(test) { return (list.filter(function (x) { return test(x.k); })[0] || {}).s; }
-    var s = find(function (k) { return k.file === src.file; }) || find(function (k) { return src.group && k.group === src.group; }) || find(function (k) { return k.name === src.name; });
+    var s = find(function (k) { return k.file === src.file; }) || find(function (k) { return src.group && k.group === src.group && allowed(k.qual); }) || find(function (k) { return k.name === src.name && allowed(k.qual); });
     pop();
     if (s) open(s, type, id, title, meta, ep, src.addon);
     else { toast('Ese enlace ya no está. Elige otro.'); streams(type, id, title, meta, ep); }
   });
 }
-function linkKey(s, addon) { var d = describe(s, addon); return { addon: addon, file: d.file, name: d.name, group: (s.behaviorHints || {}).bingeGroup }; }
+function linkKey(s, addon) { var d = describe(s, addon); return { addon: addon, qual: d.qual, file: d.file, name: d.name, group: (s.behaviorHints || {}).bingeGroup }; }
 var ICONS = {
   back: 'M20 12H4M11 5l-7 7 7 7', play: '!M7 4l13 8-13 8z', pause: '!M6 4h4v16H6zM14 4h4v16h-4z', next: '!M5 4l11 8-11 8zM17 4h2.5v16H17z',
   rew: 'M12 4a8.5 8.5 0 1 1-7.4 4.3M12 1L8.5 4 12 7', fwd: 'M12 4a8.5 8.5 0 1 0 7.4 4.3M12 1l3.5 3L12 7',

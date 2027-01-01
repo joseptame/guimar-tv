@@ -315,3 +315,9 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .ghost:nth-child(7) div:after{animation-delay:0.54s}
 .ghost:nth-child(8) div:after{animation-delay:0.63s}
 @keyframes shimmer{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+.qlabel{color:var(--dim);font-size:1.4rem;margin:0 0 .8rem}
+.quals{max-width:110rem;margin-bottom:1rem}
+.pill.off{background:none;border-style:dashed;border-color:#555;color:#9a9a9a;text-decoration:line-through}
+.pill.off:focus{background:#fff;border-color:#fff;color:#555}
+.wide .select{width:23rem}
+.wide .hid{font-size:1.4rem;padding-left:1.2rem;padding-right:1.2rem;white-space:nowrap}
