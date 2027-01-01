@@ -1614,7 +1614,7 @@ function needAddon(type, id, title, meta, ep) {
 function streams(type, id, title, meta, ep) {
   var src = addons.filter(function (a) { return supports(a, 'stream', type, id); }), closed = false, pending = src.length, torrents = 0;
   if (!src.length) return needAddon(type, id, title, meta, ep);
-  var found = src.map(function () { return []; }), failed = [], only = null, every = false, rdNote = null, lang = 'es'; // siempre se empieza por español
+  var found = src.map(function () { return []; }), failed = [], only = null, every = false, rdNote = null, lang = 'es', auto = null; // siempre se empieza por español; auto es el enlace marcado sin que nadie lo elija
   var el = h('div', 'pane wide'), bar = h('div', 'filters'), info = h('div', 'msg'), list = h('div', 'list');
   add(el, h('h2', '', 'Elige un enlace'), bar, list);
   push(el, function () { closed = true; }); document.activeElement.blur();
@@ -1642,7 +1642,7 @@ function streams(type, id, title, meta, ep) {
     var shown = all.filter(fits), target = null, hid = raw.filter(function (d) { return fits(d) && !allowed(d.qual); }).length;
     function flip() { every = !every; draw(2); }
     if (hid) add(bar, focusable('div', 'btn hid', every ? 'Volver a ocultar ' + hid : hid + (hid > 1 ? ' ocultos' : ' oculto') + ' por calidad', flip));
-    shown.forEach(function (d) { var r = linkRow(d, function () { open(d.s, type, id, title, meta, ep, d.addon); }); r.link = d; if (d === cur) target = r; add(list, r); });
+    shown.forEach(function (d) { var r = linkRow(d, function () { open(d.s, type, id, title, meta, ep, d.addon); }); r.link = d; if (d === cur && d !== auto) target = r; add(list, r); });
     var notes = [], rest = all.filter(function (d) { return !only || d.addon === only; }).length;
     if (!pending && !shown.length && hid) add(list, focusable('div', 'btn', hid > 1 ? 'Ver los ' + hid + ' enlaces ocultos' : 'Ver el enlace oculto', function () { every = true; draw(2); }));
     if (!pending && !shown.length && lang && rest) add(list, focusable('div', 'btn', 'Ver los ' + rest + ' enlaces con cualquier audio', function () { lang = null; draw(1); }));
@@ -1655,6 +1655,7 @@ function streams(type, id, title, meta, ep) {
     info.textContent = notes.join(' '); add(list, info);
     // No mover la selección si hay un menú abierto encima.
     var next = refocus != null ? bar.children[refocus] || bar.lastChild : target || (at >= 0 ? bar.children[at] || bar.lastChild : list.querySelector('.f') || (pending ? null : bar.children[lang ? 1 : 0]));
+    if (!target) auto = (next && next.link) || null;
     if (top_().el === el) focus(next);
     else layers.forEach(function (l) { if (l.el === el) l.last = next; });
   }
@@ -2074,8 +2075,12 @@ function play(s, type, id, title, meta, ep, addon) {
   function addSubs(list) {
     var first = ['es', 'mx', 'gb'];
     var file = [s.name, s.title || s.description, (s.behaviorHints || {}).filename].filter(Boolean).join(' ');
+    // Una sola pista sin nombre en el idioma del audio suele traducir solo carteles: los completos van en imágenes y no se ofrecen.
+    function signs(x, l) {
+      return !/complet|full|sdh|\bcc\b/i.test(x.label || '') && list.filter(function (y) { return y.inner != null && subLang(y.lang).name === l.name; }).length === 1 && [].some.call(v.audioTracks || [], function (t) { return trackLang(t) === l.flag; });
+    }
     (list || []).forEach(function (x) {
-      if (!x.url && x.inner == null) return; var l = subLang(x.lang), forced = x.forced || /forz|forced/i.test(x.label || ''), fit = x.inner != null ? { p: forced ? -1000 : 1000, note: 'Dentro del archivo' + (forced ? ' · solo forzados' : '') } : matchSub(x, file);
+      if (!x.url && x.inner == null) return; var l = subLang(x.lang), forced = x.forced || /forz|forced/i.test(x.label || ''), few = x.inner != null && !forced && signs(x, l), fit = x.inner != null ? { p: forced || few ? -1000 : 1000, note: 'Dentro del archivo' + (forced ? ' · solo carteles' : few ? ' · quizá solo carteles' : '') } : matchSub(x, file);
       if (l.flag === 'es' && /latino|latam|latin ?am|[._ -]es[._-](419|mx|la)\b/i.test([x.movieReleaseName, x.subtitleFileName, x.releaseGroup, x.label].join(' '))) l = subLang('es-419');
       subList.push({ url: x.url, inner: x.inner, l: l, p: fit.p, note: fit.note, at: subList.length });
     });
