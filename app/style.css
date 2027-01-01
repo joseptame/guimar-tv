@@ -7,13 +7,13 @@ body{background:var(--bg);color:var(--text);font:1.6rem/1.4 "LG Smart UI","Segoe
 .layer{position:fixed;top:0;left:0;width:100vw;height:100vh;background:var(--bg)}
 .f{cursor:pointer;outline:none}
 #side{position:absolute;top:0;left:0;bottom:0;width:6rem;padding:1.8rem 0;z-index:2}
-#side>img{display:block;width:4.2rem;height:4.2rem;margin:-.5rem auto 1.7rem}
+#side>img{display:block;width:2.9rem;height:2.9rem;margin:.2rem auto 2.3rem}
 .nav{position:relative;width:3.4rem;height:3.4rem;margin:0 auto .8rem;padding:.7rem;border-radius:1rem;border:.15rem solid transparent;color:#a2a2a2}
 .nav svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .nav span{display:none;white-space:nowrap}
-#brand{display:none;position:absolute;left:8.4rem;top:3rem;font-family:var(--head);font-stretch:condensed;font-size:2.8rem;text-transform:uppercase;letter-spacing:.1rem}
+#brand{display:none;position:absolute;left:6.8rem;top:3rem;font-family:var(--head);font-stretch:condensed;font-size:2.8rem;text-transform:uppercase;letter-spacing:.1rem}
 .menu #side{width:26rem;padding:2rem 0;background:#0d0d0d;box-shadow:2rem 0 5rem 1rem rgba(0,0,0,.8);animation:appear .15s}
-.menu #side>img{width:6.4rem;height:6.4rem;margin:-.4rem 0 2.1rem 1.2rem}
+.menu #side>img{width:4.6rem;height:4.6rem;margin:.5rem 0 3rem 1.2rem}
 .menu #brand{display:block}
 .menu .nav{width:23.6rem;height:5.2rem;padding:1.3rem;margin:0 0 1rem 1.2rem;color:var(--dim)}
 .menu .nav svg{width:2.3rem;height:2.3rem}
