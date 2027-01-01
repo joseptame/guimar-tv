@@ -328,3 +328,11 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .soon{display:block;color:#fff}
 .ep.later{border-style:dashed}
 .ep.later .pic,.ep.later .txt{opacity:.7}
+.title{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start}
+.logo{display:block;max-width:100%;animation:appear .25s}
+.logo.dark{filter:brightness(0) invert(1)}
+.bill .title{height:10.6rem}
+.bill .logo{max-width:40rem;max-height:10.2rem}
+.info .title{min-height:13rem;margin:.6rem 0 1.5rem}
+.info .title h1{margin:0}
+.info .logo{max-width:48rem;max-height:13rem}

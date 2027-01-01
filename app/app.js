@@ -7,7 +7,7 @@ var DEFAULT_ADDONS = [
 ];
 var TYPES = { movie: 'Películas', series: 'Series', channel: 'Canales', tv: 'TV en directo', anime: 'Anime' };
 var NAMES = { Popular: 'Populares', New: 'Por año', Featured: 'Destacadas' };
-var GENRES = { Action: 'Acción', Adventure: 'Aventura', Animation: 'Animación', Biography: 'Biografía', Comedy: 'Comedia', Crime: 'Crimen', Documentary: 'Documental', Family: 'Familiar', Fantasy: 'Fantasía', History: 'Historia', Horror: 'Terror', Mystery: 'Misterio', 'Sci-Fi': 'Ciencia ficción', Sport: 'Deporte', Thriller: 'Suspense', War: 'Bélico', 'Bélica': 'Bélico', 'Bélica y política': 'Bélico y política', Familia: 'Familiar' };
+var GENRES = { Action: 'Acción', Adventure: 'Aventura', Animation: 'Animación', Biography: 'Biografía', Comedy: 'Comedia', Crime: 'Crimen', Documentary: 'Documental', Family: 'Familiar', Fantasy: 'Fantasía', History: 'Historia', Horror: 'Terror', Mystery: 'Misterio', 'Sci-Fi': 'Ciencia ficción', Sport: 'Deporte', Thriller: 'Suspense', War: 'Bélico', 'Bélica': 'Bélico', 'Bélica y política': 'Bélico y política', 'Sci-Fi & Fantasy': 'Ciencia ficción y fantasía', 'Action & Adventure': 'Acción y aventura', 'War & Politics': 'Bélico y política', Familia: 'Familiar' };
 
 /* ---------- Utilidades ---------- */
 function load(key, def) { try { return JSON.parse(localStorage.getItem('guimar.' + key)) || def; } catch (e) { return def; } }
@@ -421,7 +421,7 @@ var views = {
       shown = m; clear(bill);
       var meta = h('div', 'meta'); if (m.imdbRating) add(meta, h('b', '', '★ ' + m.imdbRating));
       [m.releaseInfo || m.year, TYPES[m.type] && (m.type === 'series' ? 'Serie' : m.type === 'movie' ? 'Película' : TYPES[m.type]), m.ep].filter(Boolean).forEach(function (t) { add(meta, h('span', '', t)); });
-      add(bill, h('h1', '', m.name), meta, h('div', 'desc', m.description || ''));
+      add(bill, titleBox(m), meta, h('div', 'desc', m.description || ''));
       if (m.background) art.src = m.background; else art.style.opacity = 0;
     }
     // Espera un poco para no cargar fondos mientras se pasa deprisa.
@@ -647,6 +647,48 @@ function pickTrailer(videos, original) {
     if (score > top) { top = score; best = { yt: v.key, label: spain ? 'castellano' : l === 'es' ? 'latino' : l === 'en' ? 'inglés' : 'versión original' }; }
   });
   return best;
+}
+// Logo del título: castellano, latino o inglés. Se recuerda en el dispositivo ('' = no tiene).
+var logos = load('logos', {}), logoAsk = {};
+function logoOf(m) {
+  var k = m.type + m.id, own = /^tmdb:(\d+)/.exec(m.id), kind = m.type === 'movie' ? 'movie' : 'tv';
+  if (!tmdbKey() || (m.type !== 'movie' && m.type !== 'series') || !(own || /^tt\d+$/.test(m.id))) return Promise.resolve('');
+  if (logos[k] && Date.now() - logos[k][1] < (logos[k][0] ? 60 : 3) * 864e5) return Promise.resolve(logos[k][0]);
+  return logoAsk[k] = logoAsk[k] || Promise.resolve(own ? own[1] : kind === 'movie' ? m.id : tmdb('find/' + m.id, { external_source: 'imdb_id' }).then(function (r) { return ((r.tv_results || [])[0] || {}).id; })).then(function (id) {
+    return id ? tmdb(kind + '/' + id + '/images', { include_image_language: 'es,en' }) : {};
+  }).then(function (r) {
+    function rank(l) { return l.iso_639_1 === 'es' ? (l.iso_3166_1 === 'ES' ? 0 : 1) : 2; }
+    var best = (r.logos || []).map(function (l, n) { return { l: l, n: n, r: rank(l) }; }).sort(function (a, b) { return a.r - b.r || a.n - b.n; })[0];
+    logos[k] = [best ? best.l.file_path.replace(/\.svg$/, '.png') : '', Date.now()];
+    var keys = Object.keys(logos); if (keys.length > 500) keys.sort(function (a, b) { return logos[a][1] - logos[b][1]; }).slice(0, 100).forEach(function (x) { delete logos[x]; });
+    save('logos', logos); delete logoAsk[k]; return logos[k][0];
+  }).catch(function (e) { delete logoAsk[k]; throw e; });
+}
+function isDark(img) { // logo casi negro: sobre este fondo no se vería
+  try {
+    var c = document.createElement('canvas'), w = c.width = 60, t = c.height = Math.max(1, Math.round(60 * img.naturalHeight / img.naturalWidth)), g = c.getContext('2d'), sum = 0, n = 0;
+    g.drawImage(img, 0, 0, w, t); var d = g.getImageData(0, 0, w, t).data;
+    for (var i = 0; i < d.length; i += 4) if (d[i + 3] > 60) { n++; sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; }
+    return n > 0 && sum / n < 45;
+  } catch (e) { return false; }
+}
+// Hueco de altura fija para el logo. Mientras llega no se muestra nada; si tarda o no hay, sale el nombre; un logo tardío lo sustituye sin mover nada.
+function titleBox(m) {
+  var box = h('div', 'title'), name = m.name, timer;
+  function put(e) { clearTimeout(timer); add(clear(box), e); }
+  function text() { if (!box.firstChild) put(h('h1', '', name)); }
+  box.rename = function (n) { name = n; var t = box.querySelector('h1'), i = box.querySelector('img'); if (t) t.textContent = n; if (i) i.alt = n; };
+  timer = setTimeout(text, 2500);
+  logoOf(m).then(function (path) {
+    if (!path) return text();
+    (function get(plain) { // con permiso para leer sus píxeles (isDark); si falla, sin él
+      var i = h('img', 'logo'); if (!plain) i.crossOrigin = 'anonymous';
+      i.onerror = function () { if (plain) text(); else get(true); };
+      i.onload = function () { i.alt = name; if (!plain && isDark(i)) i.classList.add('dark'); put(i); };
+      i.src = 'https://image.tmdb.org/t/p/w500' + path + (plain ? '' : '?logo');
+    })(false);
+  }).catch(text);
+  return box;
 }
 function spanish(x, m) { // devuelve la ficha con lo que TMDB tenga en español; si falla, la original
   if (!tmdbKey() || (m.type !== 'movie' && m.type !== 'series')) return Promise.resolve(x);
@@ -894,7 +936,8 @@ function detail(m) {
     }
     var coming = series && (x.videos || []).filter(function (v) { return v.season > 0 && epDate(v) > Date.now(); }).sort(function (a, b) { return epDate(a) - epDate(b); })[0];
     var soon = coming && 'Próximo episodio: T' + coming.season + ' E' + (coming.episode || coming.number || 0) + ' · ' + dayName(epDate(coming));
-    add(info, h('div', 'kind', series ? 'Serie' : 'Película'), h('h1', '', x.name), chips, meta,
+    var title = kept.title = kept.title || titleBox(m); title.rename(x.name);
+    add(info, h('div', 'kind', series ? 'Serie' : 'Película'), title, chips, meta,
       add(h('div', 'desc'), soon && h('b', 'soon', soon), document.createTextNode(x.description || (ready ? 'Sin sinopsis.' : ''))),
       add(h('div', 'acts'), resume && focusable('div', 'btn main', '▶  ' + (rec.t ? 'Continuar' : 'Ver') + (rec.ep ? ' ' + rec.ep : '') + (rec.t ? ' (' + clock(rec.t) + ')' : ''), function () { go(false); }),
         resume && rec.t && focusable('div', 'btn', 'Desde el inicio', function () { go(true); }),
