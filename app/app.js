@@ -294,7 +294,9 @@ function card(m) {
   if (load('watched', {})[m.id]) { add(p, h('div', 'tick', '✓ Vista')); e.classList.add('watched'); }
   if (m.imdbRating) add(p, h('div', 'rate', '★ ' + m.imdbRating));
   if (m.t && m.d) { var b = h('div'); b.style.width = Math.min(100, m.t / m.d * 100) + '%'; add(p, add(h('div', 'prog'), b)); }
-  return add(e, p, h('div', 'name', m.name), m.ep && h('div', 'sub', m.ep));
+  add(e, p, h('div', 'name', m.name), m.ep && h('div', 'sub', m.ep));
+  if (m.news) announce(e, m.news);
+  return e;
 }
 // Pone o quita la marca en los pósters que ya están en pantalla.
 function ticks() {
@@ -454,14 +456,14 @@ var views = {
     var ps = popular('series'); pm = popular('movie'); ready = !pm;
     var fm = section('Películas siguiendo'), fs = section('Series siguiendo');
     function following() {
-      var lib = load('library', []), key = JSON.stringify(lib); if (key === followKey) return; followKey = key;
+      var lib = following_(), key = JSON.stringify(lib); if (key === followKey) return; followKey = key;
       [[fm, false], [fs, true]].forEach(function (f) {
         clear(f[0].row);
         lib.filter(function (m) { return (m.type === 'series') === f[1]; }).forEach(function (m) { add(f[0].row, card(m)); });
         f[0].style.display = f[0].row.children.length ? '' : 'none'; // vacía: no ocupa sitio
       });
     }
-    following(); onReturn = following;
+    following(); onReturn = function () { following(); checkNews(); }; setTimeout(checkNews, 2500);
     if (rows.querySelector('.card')) ready = true;
     if (pm) remote(pm, 'Películas populares');
     if (ps) remote(ps, 'Series populares');
@@ -567,17 +569,18 @@ var views = {
     add(content, add(h('div', 'bar'), h('h1', '', 'Siguiendo'), h('div', 'rule'), tabs), scroll);
     var kinds = [['all', 'Todo'], ['movie', 'Películas'], ['series', 'Series']];
     function of(k) { return load('library', []).filter(function (m) { return k === 'all' || (k === 'series') === (m.type === 'series'); }); }
+    function mark() { return JSON.stringify(following_()); }
     function draw(refocus) {
-      key = localStorage.getItem('guimar.library'); clear(tabs);
+      key = mark(); clear(tabs);
       kinds.forEach(function (k, n) {
         var b = focusable('div', 'pill' + (k[0] === only ? ' on' : ''), k[1] + ' (' + of(k[0]).length + ')', function () { only = k[0]; save('libtype', only); draw(n); });
         add(tabs, b); if (refocus === n) focus(b);
       });
-      grid(scroll, function () { return Promise.resolve(of(only)); }, false,
+      grid(scroll, function () { return Promise.resolve(following_(only)); }, false,
         (only === 'movie' ? 'No sigues ninguna película.' : only === 'series' ? 'No sigues ninguna serie.' : 'Aún no sigues nada.') + ' Abre una ficha y pulsa «Seguir», o empieza a ver algo.');
     }
     draw();
-    onReturn = function () { if (localStorage.getItem('guimar.library') !== key) draw(); };
+    onReturn = function () { if (mark() !== key) draw(); checkNews(); }; setTimeout(checkNews, 1500);
   },
   settings: function () {
     request++;
@@ -747,6 +750,83 @@ function related(box, x, m) {
   }).catch(function () { similar([]); });
 }
 
+/* ---------- Capítulos nuevos ---------- */
+var RECENT = 30 * 864e5;
+function dayName(t) { var d = new Date(t); return d.toLocaleDateString('es-ES', Math.abs(t - Date.now()) > 300 * 864e5 ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, ''); }
+function epDate(v) { var t = Date.parse(v.released || v.firstAired || ''); return isNaN(t) ? 0 : t; }
+function isRecent(t) { return t && t <= Date.now() && t > Date.now() - RECENT; }
+// Se guardan solo los últimos 60 episodios de cada serie: basta para saber si se está al día.
+function keepEpisodes(id, x) {
+  var all = (x.videos || []).filter(function (v) { return v.season > 0; }).map(function (v) { return [v.id, v.season, v.episode || v.number || 0, epDate(v)]; })
+    .sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; });
+  var c = load('episodes', {}), ids = load('library', []).map(function (m) { return m.id; });
+  Object.keys(c).forEach(function (k) { if (ids.indexOf(k) < 0) delete c[k]; }); // las que ya no se siguen
+  if (ids.indexOf(id) >= 0 && all.length) c[id] = { at: Date.now(), cut: all.length > 60, eps: all.slice(-60) };
+  save('episodes', c);
+}
+// Qué avisar de una serie. Solo hay «nuevo» si el capítulo que toca ver es reciente, es decir, si se ha visto todo lo anterior.
+function newsOf(m, cache, watched) {
+  var c = (cache || load('episodes', {}))[m.id], w = watched || load('watched', {}), i = -1, last = -1; if (!c) return {};
+  c.eps.forEach(function (e, n) { if (e[0] === m.video) i = n; if (w[e[0]]) last = n; });
+  if (i < 0) { if (last >= 0) i = last; else if (c.cut || (m.video && !w[m.video])) return {}; else i = 0; } // va muy por detrás
+  while (c.eps[i] && w[c.eps[i][0]]) i++;
+  var due = c.eps[i], now = Date.now();
+  if (!due) return { done: true };
+  if (due[3] > now) return { done: i > 0, next: due[3] };
+  var out = { due: due, count: 0 };
+  if (isRecent(due[3])) c.eps.slice(i).forEach(function (e) { if (e[3] && e[3] <= now && !w[e[0]] && !(e[0] === m.video && m.t)) out.count++; });
+  return out;
+}
+function following_(only) { // títulos seguidos, con las series que tienen algo nuevo primero
+  var c = load('episodes', {}), w = load('watched', {});
+  var l = load('library', []).filter(function (m) { return !only || only === 'all' || (only === 'series') === (m.type === 'series'); });
+  l.forEach(function (m) { if (m.type === 'series') m.news = newsOf(m, c, w); });
+  function has(m) { return !!(m.news && m.news.count); }
+  return l.filter(has).concat(l.filter(function (m) { return !has(m); }));
+}
+function announce(card, news) {
+  var p = card.querySelector('.poster'), old = p.querySelector('.newep,.nextep'), sub = card.querySelector('.sub'), text = '';
+  if (old) p.removeChild(old);
+  card.classList.toggle('hasnew', !!news.count);
+  if (news.count) { add(p, h('div', 'newep', news.count > 1 ? news.count + ' nuevos' : 'Nuevo episodio')); text = 'T' + news.due[1] + ' E' + news.due[2] + ' · ' + dayName(news.due[3]); }
+  else if (news.next) { add(p, h('div', 'nextep', 'Próximo: ' + dayName(news.next))); text = news.done ? 'Estás al día' : ''; }
+  else if (news.done) text = 'Estás al día';
+  if (text) { if (!sub) add(card, sub = h('div', 'sub')); sub.textContent = text; }
+}
+// Si se estaba al día y ya ha salido el siguiente, la ficha debe ofrecer ese y no el último visto.
+function catchUp() {
+  var c = load('episodes', {}), w = load('watched', {}), changed = false, l = load('library', []);
+  l.forEach(function (m) {
+    if (m.type !== 'series' || !m.video || !w[m.video]) return;
+    var due = newsOf(m, c, w).due; if (!due) return;
+    m.video = due[0]; m.ep = 'T' + due[1] + ' E' + due[2]; m.t = m.d = 0; changed = true;
+  });
+  if (changed) save('library', l);
+}
+var newsBusy = false;
+function checkNews() { // de una en una y sin prisa, para no estorbar a la tele
+  if (newsBusy) return; newsBusy = true; catchUp();
+  var c = load('episodes', {}), now = Date.now();
+  var todo = load('library', []).filter(function (m) {
+    if (m.type !== 'series') return false; var k = c[m.id]; if (!k) return true;
+    var live = k.eps.some(function (e) { return e[3] > now - 60 * 864e5; });
+    return now - k.at > (live ? 6 : 72) * 36e5;
+  });
+  (function step() {
+    var m = todo.shift(); if (!m) { newsBusy = false; return; }
+    if (document.querySelector('video')) { newsBusy = false; return; } // mientras se ve algo, nada
+    var from = addons.filter(function (a) { return supports(a, 'meta', m.type, m.id); });
+    (function next(n) {
+      if (!from[n]) return Promise.resolve();
+      return ask(from[n], 'meta', m.type, m.id).then(function (r) { if (!r.meta || !(r.meta.videos || []).length) throw new Error('meta'); keepEpisodes(m.id, r.meta); }).catch(function () { return next(n + 1); });
+    })(0).then(function () {
+      catchUp(); var rec = followed(m.id);
+      if (rec) [].forEach.call(content.querySelectorAll('.card'), function (e) { if (e.meta && e.meta.id === m.id && e.meta.news) announce(e, e.meta.news = newsOf(rec)); });
+      setTimeout(step, 300);
+    });
+  })();
+}
+
 /* ---------- Ficha ---------- */
 function heading(text) { return add(h('div', 'heading'), h('h2', '', text), h('div', 'rule')); }
 // Datos de una ficha: el addon y TMDB se piden a la vez, y se guardan media hora.
@@ -812,8 +892,10 @@ function detail(m) {
       if (fromStart) { var p = load('progress', {}); delete p[rec.video]; save('progress', p); follow(full, { t: 0 }); }
       autoplay(m.type, rec.video, x.name + (rec.ep ? ' · ' + rec.ep : ''), full, rec.ep, rec.src);
     }
+    var coming = series && (x.videos || []).filter(function (v) { return v.season > 0 && epDate(v) > Date.now(); }).sort(function (a, b) { return epDate(a) - epDate(b); })[0];
+    var soon = coming && 'Próximo episodio: T' + coming.season + ' E' + (coming.episode || coming.number || 0) + ' · ' + dayName(epDate(coming));
     add(info, h('div', 'kind', series ? 'Serie' : 'Película'), h('h1', '', x.name), chips, meta,
-      h('div', 'desc', x.description || (ready ? 'Sin sinopsis.' : '')),
+      add(h('div', 'desc'), soon && h('b', 'soon', soon), document.createTextNode(x.description || (ready ? 'Sin sinopsis.' : ''))),
       add(h('div', 'acts'), resume && focusable('div', 'btn main', '▶  ' + (rec.t ? 'Continuar' : 'Ver') + (rec.ep ? ' ' + rec.ep : '') + (rec.t ? ' (' + clock(rec.t) + ')' : ''), function () { go(false); }),
         resume && rec.t && focusable('div', 'btn', 'Desde el inicio', function () { go(true); }),
         focusable('div', resume ? 'btn' : 'btn main', series ? (resume ? 'Episodios' : 'Ver episodios') : resume ? 'Elegir enlace' : '▶  Reproducir', function () {
@@ -831,7 +913,10 @@ function detail(m) {
     else layers.forEach(function (l) { if (l.el === el) l.last = all[0]; });
   }
   draw(m, false);
-  details(m).then(function (x) { if (!closed) draw(x, true); });
+  details(m).then(function (x) {
+    if (m.type === 'series' && followed(m.id) && x.videos) { keepEpisodes(m.id, x); catchUp(); }
+    if (!closed) draw(x, true);
+  });
 }
 /* Reparto: fotos del addon si las trae; si no, de Wikidata, buscando por el identificador exacto de IMDb. */
 var castCache = {};
@@ -908,11 +993,13 @@ function episodes(box, x, full) {
     by[current].sort(function (a, b) { return num(a) - num(b); }).forEach(function (v) {
       var d = v.released || v.firstAired, name = v.title || v.name || 'Episodio', pic = h('div', 'pic'), txt = h('div', 'txt');
       if (v.thumbnail) { var i = h('img'); i.loading = 'lazy'; i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = v.thumbnail; add(pic, i); }
-      var on = v.id === at, sec = progress[v.id] || (on && rec.t) || 0;
+      var later = epDate(v) > Date.now(), on = v.id === at, sec = progress[v.id] || (on && rec.t) || 0;
       if (on && sec && rec.d) { var b = h('div'); b.style.width = Math.max(3, Math.min(100, sec / rec.d * 100)) + '%'; add(pic, add(h('div', 'seen'), b)); }
-      add(txt, h('div', 'kind', 'E' + num(v) + (sec ? '  ·  ' + (on ? 'Vas por ' : 'Hasta ') + clock(sec) : on ? '  ·  Te toca este' : '')), h('div', 'eptitle', name), h('div', 'epdesc', v.overview || v.description || (d ? new Date(d).toLocaleDateString('es-ES') : '')));
+      add(txt, h('div', 'kind', 'E' + num(v) + (sec ? '  ·  ' + (on ? 'Vas por ' : 'Hasta ') + clock(sec) : on ? '  ·  Te toca este' : '')), h('div', 'eptitle', name), h('div', 'epdesc', v.overview || v.description || (d && !later ? new Date(d).toLocaleDateString('es-ES') : '')));
+      if (later) txt.lastChild.textContent = 'Sale el ' + dayName(epDate(v));
+      else if (!watched[v.id] && v.season > 0 && isRecent(epDate(v))) add(pic, h('div', 'tick', 'Nuevo'));
       if (watched[v.id]) add(pic, h('div', 'tick', '✓ Visto'));
-      add(list, add(holdable(function () { toggle([v], !watched[v.id], by[current].indexOf(v)); }, 'ep' + (on ? ' current' : '') + (watched[v.id] ? ' watched' : ''), null, function () {
+      add(list, add(holdable(function () { toggle([v], !watched[v.id], by[current].indexOf(v)); }, 'ep' + (on ? ' current' : '') + (later ? ' later' : '') + (watched[v.id] ? ' watched' : ''), null, function () {
         var ep = 'T' + (v.season || 0) + ' E' + num(v); streams(full.type, v.id, x.name + ' · ' + ep, full, ep); }), pic, txt));
     });
   }

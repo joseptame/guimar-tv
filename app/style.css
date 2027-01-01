@@ -321,3 +321,10 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .pill.off:focus{background:#fff;border-color:#fff;color:#555}
 .wide .select{width:23rem}
 .wide .hid{font-size:1.4rem;padding-left:1.2rem;padding-right:1.2rem;white-space:nowrap}
+.newep,.nextep{position:absolute;left:.7rem;padding:.2rem .7rem;border-radius:.4rem;font-size:1.2rem;font-weight:700;white-space:nowrap}
+.newep{top:.7rem;background:var(--red);color:#fff}
+.nextep{bottom:.7rem;background:rgba(0,0,0,.82);color:#f2f2f2}
+.hasnew .rate{display:none}
+.soon{display:block;color:#fff}
+.ep.later{border-style:dashed}
+.ep.later .pic,.ep.later .txt{opacity:.7}
