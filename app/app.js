@@ -564,6 +564,54 @@ var views = {
       });
     }
   },
+  calendar: function () { // próximos capítulos de las series que se siguen, por semanas
+    var scroll = h('div', 'scroll cals'), key = null;
+    add(content, add(h('div', 'bar'), h('h1', '', 'Calendario'), h('div', 'rule')), scroll);
+    function day0(t) { var d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+    function apart(a, b) { return Math.round((day0(b) - day0(a)) / 864e5); } // días de calendario
+    function monday(t) { var d = day0(t); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; }
+    function week(mon) {
+      var n = Math.round(apart(monday(Date.now()), mon) / 7), sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+      function month(d) { return d.toLocaleDateString('es-ES', { month: 'long' }); }
+      var span = 'del ' + mon.getDate() + (mon.getMonth() === sun.getMonth() ? '' : ' de ' + month(mon)) + ' al ' + sun.getDate() + ' de ' + month(sun);
+      return n === 0 ? 'Esta semana' : n === 1 ? 'La semana que viene · ' + span : span.charAt(0).toUpperCase() + span.slice(1);
+    }
+    function coming() {
+      var c = load('episodes', {}), now = Date.now(), out = [];
+      load('library', []).forEach(function (m) {
+        var by = {};
+        if (m.type === 'series' && c[m.id]) c[m.id].eps.forEach(function (e) {
+          var n = e[3] ? apart(now, e[3]) : -1; if (n < 0 || n > 60) return;
+          if (by[n]) by[n].last = e; else out.push(by[n] = { m: m, first: e, last: e, n: n, t: e[3] }); // varios el mismo día, juntos
+        });
+      });
+      return out.sort(function (a, b) { return a.n - b.n || a.t - b.t; });
+    }
+    function card(x) {
+      var d = new Date(x.t), e = x.first, one = e === x.last, name = one && e[4] && !/^(tba|tbd|episod[eio]+ \d+|cap[ií]tulo \d+)$/i.test(e[4]) ? ' · ' + e[4] : '';
+      var wd = d.toLocaleDateString('es-ES', { weekday: 'long' }), b = focusable('div', 'cal', null, function () { detail(x.m); }), pic = h('div', 'calpic'), src = x.m.background || x.m.poster;
+      if (src) { var i = h('img'); i.onerror = function () { pic.removeChild(i); }; i.src = src.replace(/\/t\/p\/(original|w1280)\//, '/t/p/w780/'); add(pic, i); }
+      add(pic, h('div', 'calshade'), titleBox(x.m), h('div', 'when', x.n === 0 ? 'Hoy' : x.n === 1 ? 'Mañana' : 'En ' + x.n + ' días'));
+      b.key = x.m.id + e[0];
+      return add(b, add(h('div', 'calday'), h('span', '', wd.charAt(0).toUpperCase() + wd.slice(1) + ' '), h('b', '', d.getDate())), pic, h('div', 'calname', x.m.name), h('div', 'calep', 'T' + e[1] + ' E' + e[2] + (one ? '' : '–E' + x.last[2]) + name));
+    }
+    function draw() {
+      var list = coming(), c = load('episodes', {}), series = load('library', []).filter(function (m) { return m.type === 'series'; }), waiting = newsBusy && series.some(function (m) { return !c[m.id]; });
+      var k = JSON.stringify([waiting, series.map(function (m) { return m.id; }), list.map(function (x) { return [x.m.id, x.first, x.last, x.n]; })]); if (k === key) return; key = k;
+      var on = document.activeElement, had = scroll.contains(on) ? on.key : null, cur = null, row = null, top = scroll.scrollTop; clear(scroll);
+      list.forEach(function (x) {
+        var mon = monday(x.t); if (+mon !== cur) { cur = +mon; row = h('div', 'calrow'); add(scroll, h('h2', '', week(mon)), row); }
+        add(row, card(x));
+      });
+      var none = series.filter(function (m) { return c[m.id] && !list.some(function (x) { return x.m.id === m.id; }); }).map(function (m) { return m.name; });
+      if (!list.length) add(scroll, h('div', 'msg', !series.length ? 'Aún no sigues ninguna serie. Abre la ficha de una y pulsa «Seguir» para ver aquí sus próximos capítulos.' : waiting ? 'Consultando las fechas de tus series…' : 'Ninguna de las series que sigues tiene capítulos anunciados para los próximos dos meses.'));
+      else if (none.length) add(scroll, h('div', 'calnone', 'Sin fecha por ahora: ' + none.slice(0, 8).join(', ') + (none.length > 8 ? ' y ' + (none.length - 8) + ' más' : '')));
+      scroll.scrollTop = top;
+      if (had != null) { var all = [].slice.call(scroll.querySelectorAll('.cal')); focus(all.filter(function (e) { return e.key === had; })[0] || all[0] || document.querySelector('.nav.on')); }
+    }
+    scroll.redraw = draw; checkNews(); draw();
+    onReturn = function () { draw(); checkNews(); };
+  },
   library: function () {
     var tabs = h('div', 'filters tabs'), scroll = h('div', 'scroll'), only = load('libtype', 'all'), key;
     add(content, add(h('div', 'bar'), h('h1', '', 'Siguiendo'), h('div', 'rule'), tabs), scroll);
@@ -799,11 +847,11 @@ function epDate(v) { var t = Date.parse(v.released || v.firstAired || ''); retur
 function isRecent(t) { return t && t <= Date.now() && t > Date.now() - RECENT; }
 // Se guardan solo los últimos 60 episodios de cada serie: basta para saber si se está al día.
 function keepEpisodes(id, x) {
-  var all = (x.videos || []).filter(function (v) { return v.season > 0; }).map(function (v) { return [v.id, v.season, v.episode || v.number || 0, epDate(v)]; })
+  var all = (x.videos || []).filter(function (v) { return v.season > 0; }).map(function (v) { return [v.id, v.season, v.episode || v.number || 0, epDate(v), v.name || v.title || '']; })
     .sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; });
   var c = load('episodes', {}), ids = load('library', []).map(function (m) { return m.id; });
   Object.keys(c).forEach(function (k) { if (ids.indexOf(k) < 0) delete c[k]; }); // las que ya no se siguen
-  if (ids.indexOf(id) >= 0 && all.length) c[id] = { at: Date.now(), cut: all.length > 60, eps: all.slice(-60) };
+  if (ids.indexOf(id) >= 0 && all.length) c[id] = { at: Date.now(), names: 1, cut: all.length > 60, eps: all.slice(-60) };
   save('episodes', c);
 }
 // Qué avisar de una serie. Solo hay «nuevo» si el capítulo que toca ver es reciente, es decir, si se ha visto todo lo anterior.
@@ -850,12 +898,13 @@ function checkNews() { // de una en una y sin prisa, para no estorbar a la tele
   if (newsBusy) return; newsBusy = true; catchUp();
   var c = load('episodes', {}), now = Date.now();
   var todo = load('library', []).filter(function (m) {
-    if (m.type !== 'series') return false; var k = c[m.id]; if (!k) return true;
+    if (m.type !== 'series') return false; var k = c[m.id]; if (!k || !k.names) return true;
     var live = k.eps.some(function (e) { return e[3] > now - 60 * 864e5; });
     return now - k.at > (live ? 6 : 72) * 36e5;
   });
+  function calendar() { var e = content.querySelector('.cals'); if (e) e.redraw(); }
   (function step() {
-    var m = todo.shift(); if (!m) { newsBusy = false; return; }
+    var m = todo.shift(); if (!m) { newsBusy = false; calendar(); return; }
     if (document.querySelector('video')) { newsBusy = false; return; } // mientras se ve algo, nada
     var from = addons.filter(function (a) { return supports(a, 'meta', m.type, m.id); });
     (function next(n) {
@@ -864,6 +913,7 @@ function checkNews() { // de una en una y sin prisa, para no estorbar a la tele
     })(0).then(function () {
       catchUp(); var rec = followed(m.id);
       if (rec) [].forEach.call(content.querySelectorAll('.card'), function (e) { if (e.meta && e.meta.id === m.id && e.meta.news) announce(e, e.meta.news = newsOf(rec)); });
+      calendar();
       setTimeout(step, 300);
     });
   })();
