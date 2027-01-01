@@ -250,13 +250,33 @@ function fill(list, options) {
 
 /* ---------- Mosaico ---------- */
 var request = 0;
+// Al quitar un título de una lista, la selección pasa al de al lado.
+function around(e) {
+  var all = [].filter.call(e.parentNode.children, function (c) { return c.meta; }), n = all.indexOf(e);
+  return all.slice(n + 1).concat(all.slice(0, n).reverse()).map(function (c) { return c.meta.id; });
+}
+function settle(e, near) {
+  if (layers.length === 1 && onReturn) onReturn(); ticks();
+  if (document.contains(e)) return;
+  setTimeout(function () { // Siguiendo vuelve a dibujar sus pósters un instante después
+    if (layers.length > 1) return;
+    var cards = [].filter.call(content.querySelectorAll('.card'), function (c) { return c.meta; });
+    for (var i = 0; i < near.length; i++) { var c = cards.filter(function (x) { return x.meta.id === near[i]; })[0]; if (c) return focus(c); }
+    focus(cards[0] || content.querySelector('.f'));
+  }, 30);
+}
 function card(m) {
   var e = focusable('div', 'card', null, function () { detail(m); }), p = h('div', 'poster');
   e.meta = m;
-  if (m.type === 'movie') e.hold = function () {
-    var on = !load('watched', {})[m.id]; setWatched(m, on); toast(on ? 'Marcada como vista' : 'Ya no está marcada como vista', true);
-    if (layers.length === 1 && onReturn) onReturn(); ticks();
-    if (!document.contains(e)) focus([].filter.call(content.querySelectorAll('.card'), function (c) { return c.meta && c.meta.id === m.id; })[0] || content.querySelector('.f'));
+  function mark() {
+    var on = !load('watched', {})[m.id], near = around(e); setWatched(m, on); toast(on ? 'Marcada como vista' : 'Ya no está marcada como vista', true); settle(e, near);
+  }
+  // Mantener pulsado: si se está siguiendo, pregunta qué hacer; si no, marca la película como vista.
+  if (m.type === 'movie' || followed(m.id)) e.hold = function () {
+    if (!followed(m.id)) { if (m.type === 'movie') mark(); return; }
+    var near = around(e);
+    pane(m.name, [{ label: 'Quitar de ' + (m.type === 'movie' ? 'Películas siguiendo' : 'Series siguiendo'), run: function () { unfollow(m.id); toast('Quitado de Siguiendo', true); settle(e, near); } }]
+      .concat(m.type === 'movie' ? [{ label: load('watched', {})[m.id] ? 'Quitar la marca de vista' : 'Marcar como vista', run: mark }] : [], [{ label: 'Cancelar', run: function () {} }]));
   };
   add(p, h('div', 'noimg', m.name));
   if (m.poster) { var i = h('img'); i.loading = 'lazy'; i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = m.poster; add(p, i); }
