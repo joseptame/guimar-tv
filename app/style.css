@@ -1,6 +1,6 @@
 /* 1rem = 16px en una pantalla de 1920px: todo escala con la tele.
    Sin aspect-ratio, inset ni gap en flex: las LG antiguas no los admiten. */
-:root{--bg:#0a0a0a;--panel:#161616;--line:#2a2a2a;--text:#f2f2f2;--dim:#9a9a9a;--red:#d93025;--gold:#f5c518;--head:"Bebas Neue","Oswald","Bahnschrift Condensed","Arial Narrow","LG Smart UI",Arial,sans-serif}
+:root{--bg:#0a0a0a;--panel:#161616;--line:#2a2a2a;--text:#f2f2f2;--dim:#9a9a9a;--red:#d93025;--gold:#f5c518;--head:"Bebas Neue","Oswald","Bahnschrift Condensed","Arial Narrow","LG Smart UI","sans-serif-condensed",Arial,sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
 html{font-size:calc(100vw / 120)}
 body{background:var(--bg);color:var(--text);font:1.6rem/1.4 "LG Smart UI","Segoe UI",Arial,sans-serif;overflow:hidden;height:100vh}
@@ -453,3 +453,7 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .settings .account p{margin:.6rem 0}
 .settings .help.warn{color:#e5b93c}.settings .help.bad{color:#ff8d82}
 .qr canvas{width:28rem;height:28rem;border-radius:1rem}
+/* Android TV: el vídeo se ve por detrás de la página */
+.android,.android body,.player.through{background:transparent}
+.behind{visibility:hidden!important}
+.behind *{visibility:inherit!important}

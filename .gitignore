@@ -1,3 +1,10 @@
 app/config.js
-
 dist/
+# Android: lleva la clave de TMDB, la firma de la app y lo que genera la compilación
+android/app/src/main/assets/
+android/firma.properties
+android/*.keystore
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/

@@ -1,6 +1,7 @@
 // Uso: node empaquetar.js
 // - docs/: la versión que GitHub Pages publica y la tele descarga sola. No lleva claves.
 // - dist/guimar_<versión>.ipk: el instalador para la tele LG.
+// - android/app/src/main/assets/: la misma app, para el instalador de Android TV (node android/compilar.js).
 // El paquete incluye app/config.js (tu clave de TMDB): no lo compartas.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), { execFileSync } = require('child_process');
 const info = JSON.parse(fs.readFileSync(path.join(__dirname, 'app/appinfo.json'), 'utf8')), now = Math.floor(Date.now() / 1000);
@@ -57,6 +58,11 @@ const data = {}; let size = 0;
 const tvPage = page.replace(body, () => splash + '<div id="app">' + body.replace(splash, '') + '</div>').replace('<script src="app.js"></script>', '<script src="arranque.js"></script>');
 const extra = { 'index.html': tvPage, 'arranque.js': `var GUIMAR_URL = ${JSON.stringify(url)}, GUIMAR_VERSION = ${JSON.stringify(version)};\n` + read('tv/arranque.js') };
 for (const f of [...new Set([...fs.readdirSync(path.join(__dirname, 'app')), ...Object.keys(extra)])].sort()) { const b = extra[f] ? Buffer.from(extra[f]) : fs.readFileSync(path.join(__dirname, 'app', f)); size += b.length; data[`usr/palm/applications/${info.id}/${f}`] = b; }
+
+// Android: los mismos archivos que lleva el .ipk, menos los que son solo de LG.
+const assets = path.join(__dirname, 'android/app/src/main/assets');
+fs.rmSync(assets, { recursive: true, force: true }); fs.mkdirSync(assets, { recursive: true });
+for (const [f, b] of Object.entries(data)) { const n = path.basename(f); if (!/^(appinfo\.json|icon\.png|largeIcon\.png)$/.test(n) || n === 'icon.png') fs.writeFileSync(path.join(assets, n), b); }
 data[`usr/palm/packages/${info.id}/packageinfo.json`] = Buffer.from(JSON.stringify({ app: info.id, id: info.id, loc_name: info.title, package_format_version: 2, vendor: info.vendor, version: info.version }, null, 2));
 const control = `Package: ${info.id}\nVersion: ${info.version}\nSection: misc\nPriority: optional\nArchitecture: all\nInstalled-Size: ${size}\nMaintainer: N/A <nobody@example.com>\nDescription: This is a webOS application.\nwebOS-Package-Format-Version: 2\nwebOS-Packager-Version: x.y.x\n`;
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });

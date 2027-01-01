@@ -28,6 +28,7 @@ var toastTimer;
 function toast(text, good) { var t = document.getElementById('toast'); t.textContent = text; t.className = good ? 'show good' : 'show'; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = ''; }, 4000); }
 // Petición con límite de tiempo. webOS 4 no tiene AbortController: ahí solo se deja de esperar.
 function request_(url, options, ms) {
+  if (shell && /^https:\/\/api\.real-debrid\.com\//.test(url)) return shellRequest(url, options, ms);
   var c = window.AbortController ? new AbortController() : null, timer;
   if (c) options.signal = c.signal;
   return Promise.race([fetch(url, options), new Promise(function (ok, no) { timer = setTimeout(function () { if (c) c.abort(); no(new Error('tiempo')); }, ms); })])
@@ -118,6 +119,72 @@ function follow(m, extra) {
 }
 
 /* ---------- Capas y navegación con el mando ---------- */
+/* ---------- Android TV ---------- */
+// En Android esta misma página va transparente encima de un reproductor nativo (android/). En las LG, shell no existe.
+var shell = window.GuimarAndroid || null, shellIp = '', nativeLive = null, nativeCount = 0;
+function tellShell(m) { shell.postMessage(JSON.stringify(m)); }
+if (shell) {
+  document.documentElement.classList.add('android');
+  shell.onmessage = function (e) {
+    var m = JSON.parse(e.data);
+    if (m.type === 'hello') shellIp = m.ip || '';
+    else if (m.type === 'rd') { if (asks[m.n]) asks[m.n](m); }
+    else if (m.type === 'noyoutube') toast('No se ha podido abrir YouTube en la tele');
+    else if (nativeLive && m.session === nativeLive.session) nativeLive.heard(m);
+  };
+  tellShell({ cmd: 'hello' });
+}
+// Real-Debrid no acepta llamadas desde páginas web: en Android las hace la propia app.
+var asks = {}, askCount = 0;
+function shellRequest(url, o, ms) {
+  return new Promise(function (ok, no) {
+    var n = ++askCount, timer = setTimeout(function () { delete asks[n]; no(new Error('tiempo')); }, ms);
+    asks[n] = function (m) { clearTimeout(timer); delete asks[n]; if (!m.status) no(new TypeError('red')); else ok({ ok: m.status >= 200 && m.status < 300, status: m.status, text: m.text }); };
+    tellShell({ cmd: 'rd', n: n, method: o.method || 'GET', url: url, auth: (o.headers || {}).Authorization || '', body: o.body || '' });
+  });
+}
+function exitApp() {
+  if (shell) tellShell({ cmd: 'exit' });
+  else if (window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
+}
+// Se comporta como un <video>, pero quien reproduce es la app de Android.
+function nativeVideo() {
+  var v = h('div'), id = ++nativeCount, me, url = '', s = { paused: true, ended: false, t: 0, d: NaN, b: 0, w: 0, h: 0, n: 0, error: null, ready: false, wait: false }, audio = [];
+  function fire(name) { v.dispatchEvent(new Event(name)); }
+  function send(cmd, more) { if (nativeLive === me) tellShell(Object.assign({ cmd: cmd, session: id }, more)); }
+  function track(a, i) {
+    var on = a.on, t = { language: a.language, label: a.label, mime: a.mime, ok: a.ok };
+    Object.defineProperty(t, 'enabled', { get: function () { return on; }, set: function (x) { if (x && !on) send('audio', { i: i }); on = !!x; } });
+    return t;
+  }
+  me = { session: id, heard: function (m) {
+    if (m.type === 'meta') {
+      s.d = m.d > 0 ? m.d : Infinity; if (m.w) { s.w = m.w; s.h = m.h; } audio = m.audio.map(track); v.inner = m.text; s.ready = true;
+      fire('loadedmetadata'); fire('canplay');
+    } else if (m.type === 'size') { if (m.w) { s.w = m.w; s.h = m.h; } }
+    else if (m.type === 'time') { s.b = m.b; if (m.n === s.n && !s.ended) { s.t = m.t; fire('timeupdate'); } }
+    else if (m.type === 'cue') { if (v.oncue) v.oncue(m.text); }
+    else if (m.type === 'error') { s.error = { code: m.code }; fire('error'); }
+    else if (m.type === 'state') {
+      var was = s.paused; s.paused = m.paused; if (was !== m.paused) fire(m.paused ? 'pause' : 'play');
+      if (m.s === 'wait') { if (!s.wait) { s.wait = true; fire('waiting'); } }
+      else if (m.s === 'ready') { s.wait = s.ended = false; if (s.ready) fire(s.paused ? 'canplay' : 'playing'); }
+      else if (m.s === 'end' && !s.ended) { s.ended = true; if (isFinite(s.d)) s.t = s.d; fire('ended'); }
+    }
+  } };
+  function prop(name, get, set) { Object.defineProperty(v, name, { get: get, set: set }); }
+  prop('src', function () { return url; }, function (x) { url = x; nativeLive = me; send('open', { url: x }); });
+  prop('currentTime', function () { return s.t; }, function (x) { s.t = x; s.ended = false; send('seek', { t: x, n: ++s.n }); });
+  prop('paused', function () { return s.paused; }); prop('ended', function () { return s.ended; }); prop('error', function () { return s.error; });
+  prop('duration', function () { return s.d; }); prop('videoWidth', function () { return s.w; }); prop('videoHeight', function () { return s.h; });
+  prop('audioTracks', function () { return audio; });
+  prop('buffered', function () { return { length: s.ready ? 1 : 0, start: function () { return 0; }, end: function () { return s.b; } }; });
+  v.play = function () { send('play'); }; v.pause = function () { send('pause'); };
+  v.pickText = function (i) { send('text', { i: i }); };
+  v.load = function () { send('close'); if (nativeLive === me) nativeLive = null; };
+  v.native = true; v.className = 'native'; return v;
+}
+
 var mainLayer = document.getElementById('main'), content = document.getElementById('content');
 var layers = [{ el: mainLayer }], onReturn = null, onPreview = null, onType = null;
 // El menú se abre, por encima de la pantalla, mientras la selección está en él. «over»: hay una ficha delante.
@@ -258,7 +325,7 @@ document.addEventListener('keydown', function (ev) {
     if (layers.length > 1) pop();
     else if (a && a.closest('.setbody')) focus(content.querySelector('.sec.on')); // en Ajustes, primero vuelve a las secciones
     else if (!a || !a.closest('#side')) { l.left = a; focus(document.querySelector('.nav.on')); }
-    else if (window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
+    else exitApp();
   }
 });
 // El puntero del Magic Remote también mueve la selección.
@@ -508,7 +575,7 @@ function phoneAdd(done) {
       // El navegador de la tele es de 2016: no entiende los nombres .local y prefiere el formato antiguo.
       if (old) sdp = sdp.replace(/a=candidate:.*\.local .*\r\n/g, '').replace(/^(m=application \d+) UDP\/DTLS\/SCTP webrtc-datachannel/m, '$1 DTLS/SCTP 5000').replace(/a=sctp-port:5000/, 'a=sctpmap:5000 webrtc-datachannel 1024').replace(/a=(max-message-size|extmap-allow-mixed|ice-options).*\r\n/g, '');
       state.textContent = 'Móvil encontrado. Conectando…';
-      function reply() { if (sent || !live() || p !== pc || !ws) return; sent = true; ws.send(JSON.stringify({ type: 'ANSWER', dst: to, payload: { sdp: { type: 'answer', sdp: p.localDescription.sdp }, type: 'data', connectionId: offer.connectionId, browser: 'chrome' } })); }
+      function reply() { if (sent || !live() || p !== pc || !ws) return; sent = true; ws.send(JSON.stringify({ type: 'ANSWER', dst: to, payload: { sdp: { type: 'answer', sdp: shellIp ? p.localDescription.sdp.replace(/[\w-]+\.local/g, shellIp) : p.localDescription.sdp }, type: 'data', connectionId: offer.connectionId, browser: 'chrome' } })); }
       p.onicecandidate = function (e) { if (!e.candidate) reply(); };
       p.ondatachannel = function (e) { if (live() && p === pc) talk(p, e.channel); };
       p.setRemoteDescription(new (window.RTCSessionDescription || window.webkitRTCSessionDescription)({ type: 'offer', sdp: sdp })).then(function () { return p.createAnswer(); }).then(function (d) { return p.setLocalDescription(d); })
@@ -1192,7 +1259,7 @@ function checkNews() { // de una en una y sin prisa, para no estorbar a la tele
   function calendar() { var e = content.querySelector('.cals'); if (e) e.redraw(); }
   (function step() {
     var m = todo.shift(); if (!m) { newsBusy = false; calendar(); return; }
-    if (document.querySelector('video')) { newsBusy = false; return; } // mientras se ve algo, nada
+    if (document.querySelector('video,.native')) { newsBusy = false; return; } // mientras se ve algo, nada
     var from = addons.filter(function (a) { return supports(a, 'meta', m.type, m.id); });
     (function next(n) {
       if (!from[n]) return Promise.resolve();
@@ -1584,6 +1651,7 @@ function trailerOf(x) {
 }
 // App de YouTube de la tele: solo si el tráiler no se puede ver dentro de Guimar.
 function youtubeApp(yt) {
+  if (shell) return tellShell({ cmd: 'youtube', id: yt });
   if (!window.PalmServiceBridge) return toast('Este tráiler no se puede reproducir');
   var b = new window.PalmServiceBridge();
   b.onservicecallback = function (r) { try { if (!JSON.parse(r).returnValue) throw 0; } catch (e) { toast('No se ha podido abrir YouTube en la tele'); } };
@@ -1684,7 +1752,7 @@ var SUBS = {
 function subStyle() { var s = load('subs', {}), out = {}; Object.keys(SUBS).forEach(function (k) { out[k] = SUBS[k][1][s[k]] ? s[k] : SUBS[k][2]; }); return out; }
 function resolution(w, t) { return w >= 7000 || t >= 4000 ? 3 : w >= 3000 || t >= 2000 ? 2 : w >= 1700 || t >= 1000 ? 1 : w >= 1200 || t >= 700 ? 0 : -1; }
 function play(s, type, id, title, meta, ep, addon) {
-  var el = h('div', 'layer player'), v = h('video'), subs = h('div', 'subs'), status = h('div', 'status', 'Cargando vídeo…'), hud = h('div', 'hud');
+  var el = h('div', 'layer player'), v = shell ? nativeVideo() : h('video'), under = v.native ? layers.map(function (l) { return l.el; }) : [], subs = h('div', 'subs'), status = h('div', 'status', 'Cargando vídeo…'), hud = h('div', 'hud');
   var fillBar = h('div', 'fill'), knob = h('div', 'knob'), bubble = h('div', 'bubble'), time = h('div', 'time', '–:––'), cues = [], subList = [], chosen = null, counts = {}, hideTimer, lastSave = 0, closed = false, next = type === 'series' ? nextOf(meta, id) : null, ended = false;
   var nextBox = h('div', 'nextbox hide'), src = addon && linkKey(s, addon), rec = (meta && followed(meta.id)) || {};
   // Punto en el que se quedó. Hasta que el vídeo no esté de verdad ahí, no se guarda nada, para no perderlo.
@@ -1764,7 +1832,7 @@ function play(s, type, id, title, meta, ep, addon) {
   }
   function ctl(cls, ic, label, run) { var b = focusable('div', 'ctl ' + cls, null, run); add(b, icon(ic), label && h('span', '', label)); return b; }
   function subtitles(x) {
-    chosen = x; cues = []; shift = 0; drawSubs(); if (!x) return;
+    chosen = x; cues = []; shift = 0; drawSubs(); if (v.native) v.pickText(x && x.inner != null ? x.inner : -1); if (!x || x.inner != null) return;
     request_(x.url, {}, 20000).then(function (r) { if (!r.ok) throw new Error('subs'); if (chosen === x) cues = parseSubs(r.text); }).catch(function () { if (chosen !== x) return; chosen = null; toast('No se han podido cargar esos subtítulos'); });
   }
   // Los subtítulos se pintan aquí; shift son los segundos que se adelantan (o se retrasan, en negativo).
@@ -1786,8 +1854,8 @@ function play(s, type, id, title, meta, ep, addon) {
       mark(); first = first || all[subStyle()[k]]; add(list, h('h3', '', SUBS[k][0]), row);
     });
     var tell = h('p', 'dim'), times = h('div', 'pills');
-    function told() { tell.textContent = (!chosen ? 'Activa antes unos subtítulos para poder moverlos.' : !shift ? 'Ahora: sin mover.' : 'Ahora: salen ' + String(Math.abs(shift)).replace('.', ',') + ' s ' + (shift > 0 ? 'antes.' : 'después.')) + ' Vale solo para este vídeo; lo demás se guarda para todos.'; }
-    [['Antes 0,5 s', 0.5], ['Después 0,5 s', -0.5]].forEach(function (x) { add(times, focusable('div', 'pill', x[0], function () { if (!chosen) return; shift += x[1]; told(); drawSubs(); })); });
+    function told() { tell.textContent = (chosen && chosen.inner != null ? 'Estos van dentro del archivo y no se pueden mover.' : !chosen ? 'Activa antes unos subtítulos para poder moverlos.' : !shift ? 'Ahora: sin mover.' : 'Ahora: salen ' + String(Math.abs(shift)).replace('.', ',') + ' s ' + (shift > 0 ? 'antes.' : 'después.')) + ' Vale solo para este vídeo; lo demás se guarda para todos.'; }
+    [['Antes 0,5 s', 0.5], ['Después 0,5 s', -0.5]].forEach(function (x) { add(times, focusable('div', 'pill', x[0], function () { if (!chosen || chosen.inner != null) return; shift += x[1]; told(); drawSubs(); })); });
     told(); add(list, h('h3', '', 'Si van descuadrados'), times, tell); focus(first);
   }
   function info() {
@@ -1830,7 +1898,7 @@ function play(s, type, id, title, meta, ep, addon) {
       return t.label && t.label !== t.language ? t.label : base + (t.language && total[t.language] > 1 ? ' · pista ' + nth[t.language] : '');
     }
     pane('Audio y subtítulos', [{ head: 'Audio', text: tr.length < 2 && (v.audioTracks ? 'Este vídeo solo ofrece una pista.' : 'Aquí no se puede cambiar la pista de audio.') }].concat(tr.length < 2 ? [] : [].map.call(tr, function (t, i) {
-      return { label: trackName(t, i), flag: trackLang(t), sel: t.enabled, run: function () {
+      return { label: trackName(t, i), note: t.ok === false ? 'Este aparato no puede reproducirla' : '', flag: trackLang(t), sel: t.enabled, run: function () {
         for (var j = 0; j < tr.length; j++) tr[j].enabled = j === i;
         var all = load('tracks', {}), keys = Object.keys(all); if (keys.length > 200) delete all[keys[0]];
         all[trackKey(tr)] = i; save('tracks', all);
@@ -1890,10 +1958,12 @@ function play(s, type, id, title, meta, ep, addon) {
     var on = left < 40 && !credits; if (on && !nextShown()) pickNext(0); nextBox.classList.toggle('hide', !on);
     if (on) { nextParts.left.textContent = 'Siguiente episodio en ' + Math.max(0, Math.ceil(left)) + ' s'; nextParts.fill.style.width = Math.min(100, (40 - left) / 40 * 100) + '%'; }
   }
+  if (v.native) { el.classList.add('through'); under.forEach(function (e) { e.classList.add('behind'); }); }
   add(el, v, hud, subs, status, nextBox, rest);
   function hidden() { if (document.hidden) remember(); }
   document.addEventListener('keyup', released); document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', remember);
   push(el, function () {
+    under.forEach(function (e) { e.classList.remove('behind'); });
     closed = true; awake(); clearTimeout(stall); clearTimeout(hideTimer); clearTimeout(wantTimer); document.removeEventListener('keyup', released); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', remember);
     if (want != null) v.currentTime = want;
     remember(); v.pause(); v.removeAttribute('src'); v.load();
@@ -1945,7 +2015,13 @@ function play(s, type, id, title, meta, ep, addon) {
     // Si el vídeo trae varias pistas de audio, se elige la española.
     // Si el vídeo trae varias pistas, se pone la de España, o la que se eligió a mano la última vez en este título.
     var tr = v.audioTracks || [], mine = load('tracks', {})[trackKey(tr)], es = mine >= 0 && mine < tr.length ? mine : spanishTrack(tr, src && src.file);
+    if (es >= 0 && tr[es].ok === false) { var same = [].findIndex.call(tr, function (t) { return t.ok && trackLang(t) === trackLang(tr[es]); }); if (same >= 0) es = same; }
     if (es >= 0 && !tr[es].enabled) for (var j = 0; j < tr.length; j++) tr[j].enabled = j === es;
+    if (v.native) {
+      var on = [].filter.call(tr, function (t) { return t.enabled; })[0] || tr[0];
+      if (on && on.ok === false) warn('Este aparato no puede reproducir el audio' + (/dts/i.test(on.mime) ? ' DTS' : '') + ' de este enlace. Prueba con «Otro enlace».');
+      addSubs((v.inner || []).map(function (t, i) { return { inner: i, lang: t.language || 'und', label: t.label, forced: t.forced }; }));
+    }
     paint();
   };
   v.onerror = function () { if (!closed) warn(navigator.onLine === false ? 'No hay conexión a internet.' : v.error && v.error.code === 2 ? 'Se ha cortado la conexión con el vídeo. Pulsa «Otro enlace» o vuelve a entrar.' : 'Este dispositivo no puede reproducir el enlace. Pulsa «Otro enlace».'); };
@@ -1956,14 +2032,15 @@ function play(s, type, id, title, meta, ep, addon) {
     paintNext();
     if (Math.abs(t - lastSave) > 5) { lastSave = t; remember(); }
   };
+  v.oncue = function (text) { if (!chosen || chosen.inner == null) return; cues = text ? [{ a: -Infinity, b: Infinity, text: text }] : []; drawSubs(); };
   dress(); v.src = s.url; slowly(); start(); focus(pp); wake();
   function addSubs(list) {
     var first = ['es', 'mx', 'gb'];
     var file = [s.name, s.title || s.description, (s.behaviorHints || {}).filename].filter(Boolean).join(' ');
     (list || []).forEach(function (x) {
-      if (!x.url) return; var l = subLang(x.lang), fit = matchSub(x, file);
-      if (l.flag === 'es' && /latino|latam|latin ?am|[._ -]es[._-](419|mx|la)\b/i.test([x.movieReleaseName, x.subtitleFileName, x.releaseGroup].join(' '))) l = subLang('es-419');
-      subList.push({ url: x.url, l: l, p: fit.p, note: fit.note, at: subList.length });
+      if (!x.url && x.inner == null) return; var l = subLang(x.lang), forced = x.forced || /forz|forced/i.test(x.label || ''), fit = x.inner != null ? { p: forced ? -1000 : 1000, note: 'Dentro del archivo' + (forced ? ' · solo forzados' : '') } : matchSub(x, file);
+      if (l.flag === 'es' && /latino|latam|latin ?am|[._ -]es[._-](419|mx|la)\b/i.test([x.movieReleaseName, x.subtitleFileName, x.releaseGroup, x.label].join(' '))) l = subLang('es-419');
+      subList.push({ url: x.url, inner: x.inner, l: l, p: fit.p, note: fit.note, at: subList.length });
     });
     function rank(x) { var i = first.indexOf(x.l.flag); return i < 0 ? 3 : i; }
     subList.sort(function (p, q) { return rank(p) - rank(q) || p.l.name.localeCompare(q.l.name, 'es') || q.p - p.p || p.at - q.at; });
@@ -2130,7 +2207,7 @@ function endSplash() {
 }
 document.addEventListener('keydown', function (ev) { // mientras carga, solo vale Atrás
   if (!splash) return; ev.stopPropagation(); ev.preventDefault();
-  if (ev.keyCode === 461 && window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
+  if (ev.keyCode === 461) exitApp();
 }, true);
 setTimeout(endSplash, 20000); // pase lo que pase, no se queda puesto
 loadAddons(true).then(function () {

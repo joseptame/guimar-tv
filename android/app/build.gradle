@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' version '8.9.1' }
+
+// La firma vive solo en este PC (android/firma.properties): sin ella no se puede actualizar la app ya instalada.
+def firma = new Properties()
+def firmaFile = rootProject.file('firma.properties')
+if (firmaFile.exists()) firmaFile.withInputStream { firma.load(it) }
+
+android {
+    namespace 'com.guimar.tv'
+    compileSdk 35
+    defaultConfig { applicationId 'com.guimar.tv'; minSdk 23; targetSdk 35; versionCode 1; versionName '0.1.0' }
+    signingConfigs { release { if (firmaFile.exists()) { storeFile rootProject.file(firma.archivo); storePassword firma.clave; keyAlias 'guimar'; keyPassword firma.clave } } }
+    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.7.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.7.1'
+    implementation 'androidx.media3:media3-ui:1.7.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
