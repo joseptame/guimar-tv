@@ -241,6 +241,7 @@ function fill(list, options) {
   options.forEach(function (o) {
     if (o.head) return add(list, h('h3', '', o.head), o.text && h('p', 'dim', o.text));
     var r = focusable('div', 'row' + (o.sel ? ' sel' : ''), o.label, function () { if (!o.keep) pop(); o.run(); });
+    if (o.flag) r.insertBefore(h('em', 'flag in fl-' + o.flag), r.firstChild);
     if (o.note) add(r, h('small', '', o.note));
     if (o.sel) sel = r; add(list, r);
   });
@@ -861,6 +862,13 @@ var LANGS = { es: ['Español', 'ESP'], mx: ['Latino', 'LAT'], gb: ['Inglés', 'I
 var SAME = { us: 'gb', br: 'pt', tw: 'cn', ae: 'sa', ar: 'mx' };
 var WORDS = [['es', /\b(castellano|espa[nñ]ol|spanish|spa|esp)\b/i], ['mx', /\b(latino|lat)\b/i], ['gb', /\b(ingl[eé]s|english|eng)\b/i], ['it', /\b(italian[o]?|ita)\b/i], ['fr', /\b(french|fran[cç][eé]s|vff|truefrench)\b/i], ['de', /\b(german|alem[aá]n)\b/i], ['jp', /\b(japanese|japon[eé]s|jpn)\b/i]];
 var LATIN = /\b(latino|latin|lat|latam|hispano|es-(419|mx))\b/i, SPAIN = /\b(castellano|castilian|cast|european|espa[nñ]a|spain|es-es)\b/i;
+// Del código de idioma de una pista («spa», «en-US») a la bandera.
+var ISO = { spa: 'es', eng: 'gb', en: 'gb', ita: 'it', fra: 'fr', fre: 'fr', deu: 'de', ger: 'de', por: 'pt', jpn: 'jp', ja: 'jp', rus: 'ru', kor: 'kr', ko: 'kr', zho: 'cn', chi: 'cn', zh: 'cn', nld: 'nl', dut: 'nl', pol: 'pl', ukr: 'ua', uk: 'ua', swe: 'se', sv: 'se', nor: 'no', nob: 'no', nb: 'no', dan: 'dk', da: 'dk', fin: 'fi', tur: 'tr', hin: 'in', hi: 'in', ces: 'cz', cze: 'cz', cs: 'cz', hun: 'hu', ron: 'ro', rum: 'ro', bul: 'bg', srp: 'rs', sr: 'rs', hrv: 'hr', ell: 'gr', gre: 'gr', el: 'gr', heb: 'il', he: 'il', ara: 'sa', ar: 'sa', ind: 'id', tha: 'th', vie: 'vn', vi: 'vn', cat: 'ct', ca: 'ct' };
+function trackLang(t) {
+  var c = (t.language || '').toLowerCase().split(/[-_]/)[0], l = ISO[c] || c;
+  if (l === 'es' && LATIN.test(t.language + ' ' + t.label)) l = 'mx';
+  return LANGS[l] ? l : null;
+}
 // Qué pista de audio es la de España. Muchas dicen solo «español»: entonces se sigue el orden en que las nombra el archivo.
 function spanishTrack(tracks, file) {
   var es = [];
@@ -878,6 +886,8 @@ function spanishTrack(tracks, file) {
   return plain[0].i;
 }
 // Los enlaces «RD download» aún no están en Real-Debrid: van al final, sin alterar el resto del orden.
+// Señales de que el español es el de España: lo dice el nombre o viene de una web española. «Spa», «Multi» o la bandera sola no bastan.
+var SURE = /\b(castellano|vastellano|castilian|esp|es-en|es-es|espa[nñ]ol (de )?esp(a[nñ]a)?|spanish[-_ ]english)\b|mejortorrent|wolfmax|dontorrent|grantorrent|elitetorrent|atomohd|atomixhq|newpct|pctestrenos|pctnew|pctmix|divxtotal|todotorrent|planetatorrent|sinsitio|hdolimpo/i;
 function late(s) { return /\bdownload\b/i.test(s.name || ''); }
 function readyFirst(list) {
   return list.filter(function (x) { return !late(x.s); }).concat(list.filter(function (x) { return late(x.s); }));
@@ -885,7 +895,7 @@ function readyFirst(list) {
 // De mayor a menor peso; los que no lo indican, después.
 function bySize(list, lang) {
   function mb(d) { var m = /([\d.,]+)\s*([KMGT])i?B/i.exec(d.size || ''); return m ? parseFloat(m[1].replace(',', '.')) * { K: 1 / 1024, M: 1, G: 1024, T: 1048576 }[m[2].toUpperCase()] : -1; }
-  function mixed(d) { return lang === 'es' && d.langs.indexOf('mx') >= 0 ? 1 : 0; } // con Español marcado, los que también traen latino van detrás
+  function mixed(d) { return lang === 'es' && (d.doubt || d.langs.indexOf('mx') >= 0) ? 1 : 0; } // con Español marcado, primero el castellano seguro
   return list.map(function (d, n) { return { d: d, n: n, mb: mb(d), x: mixed(d) }; }).sort(function (a, b) { return a.x - b.x || b.mb - a.mb || a.n - b.n; }).map(function (x) { return x.d; });
 }
 function describe(s, addon) {
@@ -894,31 +904,32 @@ function describe(s, addon) {
   function put(l) { l = SAME[l] || l; if (langs.indexOf(l) < 0) langs.push(l); }
   while ((m = flag.exec(text))) put(String.fromCharCode(m[1].charCodeAt(0) - 0xDDE6 + 97, m[2].charCodeAt(0) - 0xDDE6 + 97));
   // Sin contar los idiomas que solo se mencionan como subtítulos.
-  var spoken = text.replace(/\b(vose|(multi)?subs?(t[ií]tulos|titles|titulado)?)\b[^\n|\])]*/gi, ' ').replace(/\b(espa[nñ]ol|spanish)[\s._(\[-]*(latino|latin)\b/gi, 'latino');
+  var spoken = text.replace(/\b(vose|(multi)?subs?(t[ií]tulos|titles|titulado)?)\b[^\n|\])]*/gi, ' ').replace(/\b(espa[nñ]ol|spanish)[\s._(\[-]*(latino|latin)\b/gi, 'latino').replace(/\bspanish[\s._-]*subs?\w*/gi, ' ');
   WORDS.forEach(function (w) { if (w[1].test(spoken)) put(w[0]); });
   // «Dual-Lat» con bandera de España: algunos addons la ponen a todo lo que es español. Si solo se nombra el latino, es latino.
   if (langs.indexOf('es') >= 0 && LATIN.test(spoken) && !WORDS[0][1].test(spoken)) langs.splice(langs.indexOf('es'), 1, 'mx');
   langs = langs.filter(function (l, i) { return langs.indexOf(l) === i; });
   langs.sort(function (a, b) { var o = ['es', 'mx', 'gb']; return (o.indexOf(a) + 99) % 99 - (o.indexOf(b) + 99) % 99; });
+  var doubt = langs.indexOf('es') >= 0 && !SURE.test(spoken); // puede ser latino
   function tag(re, name) { if (re.test(text)) tags.push(name); }
   if (/4320p|\b8k\b/i.test(text)) tags.push('8K'); else if (/2160p|\b4k\b|\buhd\b/i.test(text)) tags.push('4K'); else if (/1080p/i.test(text)) tags.push('1080p'); else if (/720p/i.test(text)) tags.push('720p');
   tag(/\bDV\b|dolby.?vision/i, 'Dolby Vision');
   if (/hdr10\+|hdr10plus/i.test(text)) tags.push('HDR10+'); else tag(/\bhdr(10)?\b/i, 'HDR');
   tag(/remux/i, 'REMUX'); tag(/atmos/i, 'Atmos'); tag(/truehd/i, 'TrueHD'); tag(/\bdts\b/i, 'DTS');
   var size = /([\d.,]+)\s?([GM]i?B)\b/i.exec(text), seeds = /\uD83D\uDC64\s*(\d+)/.exec(text);
-  return { s: s, addon: addon, langs: langs, multi: /\bmulti\b/i.test(spoken), dual: /\bdual\b/i.test(spoken), tags: tags, size: size && size[1] + ' ' + size[2].toUpperCase(), seeds: seeds && seeds[1],
+  return { s: s, addon: addon, langs: langs, doubt: doubt, multi: /\bmulti\b/i.test(spoken), dual: /\bdual\b/i.test(spoken), tags: tags, size: size && size[1] + ' ' + size[2].toUpperCase(), seeds: seeds && seeds[1],
     file: hints.filename || body.split('\n')[0] || (s.name || '').replace(/\n/g, ' '), name: (s.name || addon).replace(/\n/g, ' ') };
 }
-function flagOf(l) {
-  var k = LANGS[l] || [l.toUpperCase(), l.toUpperCase()], e = h('span', 'lang' + (l === 'es' ? ' mine' : ''));
-  return add(e, h('i', 'flag fl-' + l), h('b', '', k[1]));
+function flagOf(l, doubt) {
+  var k = LANGS[l] || [l.toUpperCase(), l.toUpperCase()], e = h('span', 'lang' + (l === 'es' ? (doubt ? ' doubt' : ' mine') : ''));
+  return add(e, h('i', 'flag fl-' + l), h('b', '', l === 'es' && doubt ? 'ESP o LAT' : k[1]));
 }
 function linkRow(d, run) {
   var r = focusable('div', 'row link', null, run), body = h('div', 'linkbody'), tags = h('div', 'tags'), audio = h('div', 'audio');
   d.tags.forEach(function (t) { add(tags, h('span', '', t)); });
   add(tags, d.size && h('em', '', d.size), d.seeds && h('em', '', d.seeds + ' fuentes'));
   add(audio, h('small', '', d.multi || d.langs.length > 2 ? 'Multi audio' : d.dual ? 'Audio dual' : 'Audio'));
-  d.langs.slice(0, 7).forEach(function (l) { add(audio, flagOf(l)); });
+  d.langs.slice(0, 7).forEach(function (l) { add(audio, flagOf(l, d.doubt)); });
   if (d.langs.length > 7) add(audio, h('b', 'more', '+' + (d.langs.length - 7)));
   if (!d.langs.length) add(audio, h('small', '', 'sin indicar'));
   add(body, h('div', 'linkname', d.name), h('div', 'file', d.file), tags, audio);
@@ -942,9 +953,9 @@ function streams(type, id, title, meta, ep) {
   var el = h('div', 'pane wide'), bar = h('div', 'filters'), info = h('div', 'msg'), list = h('div', 'list');
   add(el, h('h2', '', 'Elige un enlace'), bar, list);
   push(el, function () { closed = true; }); document.activeElement.blur();
-  function choose(label, options) {
+  function choose(label, options, flag) {
     var b = focusable('div', 'btn select', null, function () { dropdown(b, options()); });
-    add(bar, add(b, h('span', '', label), h('i')));
+    add(bar, add(b, add(h('span'), flag && h('em', 'flag in fl-' + flag), document.createTextNode(label)), h('i')));
   }
   function draw(refocus) {
     var a = document.activeElement, at = [].indexOf.call(bar.children, a), cur = a && a.link, all = readyFirst(bySize([].concat.apply([], found), lang));
@@ -960,8 +971,8 @@ function streams(type, id, title, meta, ep) {
       if (lang && have.indexOf(lang) < 0) have.unshift(lang);
       have = Object.keys(LANGS).filter(function (l) { return have.indexOf(l) >= 0; });
       function set(l) { lang = l; draw(1); }
-      return [{ label: 'Cualquier audio', sel: !lang, run: function () { set(null); } }].concat(have.map(function (l) { return { label: LANGS[l][0], sel: l === lang, run: function () { set(l); } }; }));
-    });
+      return [{ label: 'Cualquier audio', sel: !lang, run: function () { set(null); } }].concat(have.map(function (l) { return { label: LANGS[l][0], flag: l, sel: l === lang, run: function () { set(l); } }; }));
+    }, lang);
     var shown = all.filter(function (d) { return (!only || d.addon === only) && (!lang || d.langs.indexOf(lang) >= 0); }), target = null;
     shown.forEach(function (d) { var r = linkRow(d, function () { open(d.s, type, id, title, meta, ep, d.addon); }); r.link = d; if (d === cur) target = r; add(list, r); });
     var notes = [], rest = all.filter(function (d) { return !only || d.addon === only; }).length;
@@ -1099,14 +1110,14 @@ function play(s, type, id, title, meta, ep, addon) {
   }
   function trackKey(tr) { return (meta ? meta.id : id) + '|' + [].map.call(tr, function (t) { return t.language; }).join(); }
   function audioSubs() {
-    var tr = v.audioTracks || [], langs = { es: 'Español', spa: 'Español', en: 'Inglés', eng: 'Inglés' }, total = {}, nth = {};
+    var tr = v.audioTracks || [], total = {}, nth = {};
     [].forEach.call(tr, function (t) { total[t.language] = (total[t.language] || 0) + 1; });
     function trackName(t, i) {
-      var base = langs[t.language] || t.language || 'Pista ' + (i + 1); nth[t.language] = (nth[t.language] || 0) + 1;
+      var l = trackLang(t), base = l ? LANGS[l][0] : (t.language !== 'und' && t.language) || 'Pista ' + (i + 1); nth[t.language] = (nth[t.language] || 0) + 1;
       return t.label && t.label !== t.language ? t.label : base + (t.language && total[t.language] > 1 ? ' · pista ' + nth[t.language] : '');
     }
     pane('Audio y subtítulos', [{ head: 'Audio', text: tr.length < 2 && (v.audioTracks ? 'Este vídeo solo ofrece una pista.' : 'Aquí no se puede cambiar la pista de audio.') }].concat(tr.length < 2 ? [] : [].map.call(tr, function (t, i) {
-      return { label: trackName(t, i), sel: t.enabled, run: function () {
+      return { label: trackName(t, i), flag: trackLang(t), sel: t.enabled, run: function () {
         for (var j = 0; j < tr.length; j++) tr[j].enabled = j === i;
         var all = load('tracks', {}), keys = Object.keys(all); if (keys.length > 200) delete all[keys[0]];
         all[trackKey(tr)] = i; save('tracks', all);
