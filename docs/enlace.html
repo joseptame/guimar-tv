@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Enviar a Guimar</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0a0a0a;color:#f2f2f2;font:17px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:32px 20px}h1{margin:0 0 6px;font-size:26px}p{margin:0 0 18px;color:#b5b5b5}
+label{display:block;margin-bottom:8px;font-weight:600}
+textarea{width:100%;height:130px;padding:14px;border:2px solid #333;border-radius:12px;background:#161616;color:#fff;font:16px/1.4 system-ui,sans-serif;word-break:break-all}
+textarea:focus{outline:0;border-color:#d93025}
+button{display:block;width:100%;min-height:52px;margin-top:12px;border:2px solid #333;border-radius:12px;background:#1c1c1c;color:#fff;font:600 17px system-ui,sans-serif}
+#send{background:#d93025;border-color:#d93025}button:disabled{opacity:.45}button:focus-visible{outline:3px solid #fff}
+#state{margin:0 0 20px;padding:12px 14px;border-radius:12px;background:#1a1a1a;color:#fff;font-weight:600}
+#state.good{background:#12351c}#state.bad{background:#47140f}
+details{margin-top:28px;color:#b5b5b5}summary{color:#fff;font-weight:600;min-height:44px;line-height:44px}li{margin-bottom:8px}a{color:#ff8d82}
+</style></head>
+<body><main>
+<h1>Enviar a Guimar</h1><p>Pega el enlace del addon y llegará a la tele.</p>
+<div id="state" role="status" aria-live="polite">Conectando con la tele…</div>
+<label for="links">Enlace del addon</label>
+<textarea id="links" placeholder="https://…/manifest.json" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+<button id="paste" type="button">Pegar</button><button id="send" type="button" disabled>Enviar a la tele</button>
+<details><summary>¿De dónde saco el enlace?</summary><ol>
+<li>Abre la página de configuración del addon, por ejemplo <a href="https://torrentio.strem.fun/configure" target="_blank" rel="noopener noreferrer">la de Torrentio</a>.</li>
+<li>Elige Real-Debrid y pon tu clave.</li><li>Mantén pulsado el botón de instalar y copia el enlace.</li><li>Vuelve aquí y pégalo. Puedes enviar varios, uno por línea.</li></ol>
+<p>El enlace lleva tu clave de Real-Debrid. Va cifrado directamente a la tele y esta página no lo guarda.</p></details>
+</main>
+<script>
+// La abre el móvil al escanear el QR de la tele. Lo que va tras # (identificador y clave) no llega a ningún servidor.
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, state = $('state'), box = $('links'), send = $('send');
+  var part = location.hash.slice(1).split('.'), channel = null, pc = null, ws = null, over = false, waiting = false, timer;
+  function say(t, cls) { state.textContent = t; state.className = cls || ''; }
+  function fail(t) { if (over) return; over = true; clearTimeout(timer); say(t, 'bad'); send.disabled = true; if (ws) ws.close(); }
+  function b64(b) { var s = ''; new Uint8Array(b).forEach(function (x) { s += String.fromCharCode(x); }); return btoa(s); }
+  function unb64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  function links() { return box.value.split(/\s+/).filter(Boolean); }
+  function ready() { send.disabled = over || waiting || !channel || channel.readyState !== 'open' || !links().length; }
+  box.oninput = ready;
+  if (navigator.clipboard && navigator.clipboard.readText) $('paste').onclick = function () { navigator.clipboard.readText().then(function (t) { box.value = t.trim(); ready(); }).catch(function () { box.focus(); }); };
+  else $('paste').style.display = 'none';
+  if (!/^[0-9a-f]{24}$/.test(part[0]) || !/^[\w-]{22}$/.test(part[1] || '')) return fail('Este enlace no es válido. Escanea el código que sale en la tele.');
+  if (!window.RTCPeerConnection || !window.crypto || !crypto.subtle) return fail('Este navegador no permite conectarse con la tele. Prueba con Chrome o Safari.');
+  var key = crypto.subtle.importKey('raw', unb64(part[1].replace(/-/g, '+').replace(/_/g, '/')), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  function seal(o) { var iv = crypto.getRandomValues(new Uint8Array(12)); return key.then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(o))); }).then(function (d) { return b64(iv) + '.' + b64(d); }); }
+  function open(t) { var p = String(t).split('.'); return key.then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(p[0]) }, k, unb64(p[1])); }).then(function (d) { return JSON.parse(new TextDecoder().decode(d)); }); }
+  var me = b64(crypto.getRandomValues(new Uint8Array(12))).replace(/[^a-z0-9]/gi, 'x');
+  ws = new WebSocket('wss://0.peerjs.com/peerjs?key=peerjs&id=' + me + '&token=' + me.slice(0, 8));
+  ws.onerror = function () { if (!channel) fail('No se ha podido conectar. Comprueba que el móvil tiene internet y recarga la página.'); };
+  timer = setTimeout(function () { fail('La tele no contesta. Comprueba que el código sigue en pantalla y que el móvil está en la misma wifi, y escanéalo otra vez.'); }, 20000);
+  ws.onmessage = function (e) {
+    var m = JSON.parse(e.data);
+    if (m.type === 'OPEN') call();
+    else if (m.type === 'EXPIRE') fail('El código ha caducado. Genera otro en la tele.');
+    else if (m.type === 'ANSWER' && m.src === part[0] && pc) pc.setRemoteDescription(m.payload.sdp).catch(function () { fail('No se ha podido conectar con esta tele. Usa «Traer de Stremio» en Ajustes.'); });
+  };
+  function call() { // mismos mensajes que usa PeerJS; la conexión queda entre el móvil y la tele
+    var sent = false, link = 'dc_' + me.slice(0, 11).toLowerCase(); pc = new RTCPeerConnection({ iceServers: [] });
+    channel = pc.createDataChannel(link); channel.onopen = opened; channel.onmessage = heard;
+    channel.onclose = function () { if (!over) fail('La tele se ha desconectado. Genera otro código.'); };
+    function offer() { if (sent || !pc.localDescription) return; sent = true; ws.send(JSON.stringify({ type: 'OFFER', dst: part[0], payload: { sdp: { type: 'offer', sdp: pc.localDescription.sdp }, type: 'data', connectionId: link, label: link, reliable: true, serialization: 'raw', browser: 'chrome' } })); }
+    pc.onicecandidate = function (e) { if (!e.candidate) offer(); };
+    pc.createOffer().then(function (d) { return pc.setLocalDescription(d); }).then(function () { setTimeout(offer, 1500); }).catch(function () { fail('Este navegador no permite conectarse con la tele.'); });
+  }
+  function opened() { clearTimeout(timer); say('Conectado con la tele', 'good'); ready(); }
+  send.onclick = function () {
+    var bad = links().filter(function (u) { return !/^(https?|stremio):\/\/.+\/manifest\.json(\?.*)?$/.test(u); });
+    if (bad.length) return say('El enlace debe terminar en /manifest.json. Cópialo del botón de instalar.', 'bad');
+    waiting = true; ready(); say('Enviando…'); seal({ links: links() }).then(function (t) { channel.send(t); });
+  };
+  function heard(e) {
+    open(e.data).then(function (o) {
+      var r = o.result; waiting = false;
+      if (r.added.length) { over = true; box.value = ''; ready(); ws.close(); say('Añadido en la tele: ' + r.added.join(', ') + (r.bad ? '. Otros ' + r.bad + ' no se han podido leer.' : '. Ya puedes cerrar esta página.'), 'good'); }
+      else { ready(); say(r.had ? 'Ese addon ya estaba en la tele.' : 'La tele no ha podido leer ese addon. Revisa el enlace.', 'bad'); }
+    }).catch(function () {});
+  }
+})();
+</script></body></html>

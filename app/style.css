@@ -420,3 +420,36 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .slow .card:focus .poster,.slow .ep:focus,.slow .cal:focus .calpic{box-shadow:0 0 0 .4rem var(--red)}
 .slow .subs{text-shadow:.15rem .15rem .2rem #000,0 0 .3rem #000}
 .msg + .btn.retry{display:inline-block;margin-left:.2rem}
+
+.cols{position:absolute;top:9rem;left:0;right:0;bottom:0}
+.secs{position:absolute;top:1rem;left:4rem;width:31rem;bottom:0}
+.sec{padding:1.1rem 1.8rem;margin-bottom:.7rem;border:.15rem solid transparent;border-radius:.9rem;cursor:pointer}
+.sec b{display:block;font-size:1.8rem;font-weight:600;color:#d4d4d4}
+.sec small{display:block;color:#8d8d8d;font-size:1.25rem}
+.sec.on{background:rgba(217,48,37,.16);border-color:var(--red)}
+.sec.on b{color:#fff}.sec.on small{color:#cfa9a5}
+.sec:focus{background:#fff;border-color:#fff}
+.sec:focus b{color:#111}.sec:focus small{color:#555}
+.sec small.warn{color:#e5b93c}.sec small.bad{color:#ff6b5e}
+.sec:focus small.warn{color:#7a5b00}.sec:focus small.bad{color:#b3261e}
+.scroll.setbody{top:0;left:39rem;border-left:1px solid var(--line);padding:1rem 4rem 5rem}
+.settings .setbody h2{margin:2.4rem 0 1rem;font-size:2.4rem}
+.settings .setbody h2:first-child{margin-top:0}
+.settings .row.addon{display:flex;align-items:center;max-width:96rem;padding:1rem 1.6rem;white-space:normal;cursor:pointer}
+.addon .grow{flex:1}.addon b{font-size:1.6rem}.addon em{font-style:normal;color:var(--dim);font-size:1.3rem}
+.addon:focus em{color:#555}
+.led{display:inline-block;flex:none;width:1.1rem;height:1.1rem;margin-right:1.4rem;border-radius:50%;background:#666}
+.led.good{background:#3fb950}.led.warn{background:#e5b93c}.led.bad{background:#ff4d3d}
+.acts3{margin:2rem 0 1.6rem}
+.typed.hide{display:none}
+.demo{position:relative;width:60rem;height:16rem;margin-bottom:1.6rem;border-radius:1rem;overflow:hidden;background:linear-gradient(160deg,#35506b,#7d6a55 55%,#2b2a26)}
+.demo .subs{left:2%;right:2%;bottom:1.2rem}.demo .subs.place1{bottom:4.5rem}
+.subrow{display:flex;align-items:flex-start;max-width:96rem}
+.subrow .qlabel{flex:none;width:11rem;padding-top:.8rem}
+.subrow .pills{margin-bottom:.3rem}
+.account{max-width:96rem;margin-bottom:2.4rem;padding:1.4rem 2rem;border-radius:1rem;background:var(--panel)}
+.account .inforow{display:flex;align-items:center;padding:.7rem 0;font-size:1.6rem}
+.account .inforow span{flex:none;width:18rem;color:var(--dim)}
+.settings .account p{margin:.6rem 0}
+.settings .help.warn{color:#e5b93c}.settings .help.bad{color:#ff8d82}
+.qr canvas{width:28rem;height:28rem;border-radius:1rem}

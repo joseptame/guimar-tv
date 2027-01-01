@@ -188,6 +188,7 @@ function beside(cur, dir) {
 function move(dir) {
   var l = top_(), cur = document.activeElement, next = l.el.contains(cur) ? beside(cur, dir) : undefined;
   if (next !== undefined) return focus(next);
+  if (settingsMove(cur, dir)) return;
   var all = [].slice.call(l.el.querySelectorAll('.f'));
   if (dir === 'right' && side.contains(cur)) { // del menú se vuelve a donde se estaba
     var body = l.el === mainLayer ? content : l.el; return focus(body.contains(l.left) ? l.left : body.querySelector('.f'));
@@ -255,6 +256,7 @@ document.addEventListener('keydown', function (ev) {
   else if (k === 27 || k === 8 || k === 461) {
     ev.preventDefault();
     if (layers.length > 1) pop();
+    else if (a && a.closest('.setbody')) focus(content.querySelector('.sec.on')); // en Ajustes, primero vuelve a las secciones
     else if (!a || !a.closest('#side')) { l.left = a; focus(document.querySelector('.nav.on')); }
     else if (window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
   }
@@ -396,23 +398,268 @@ function grid(scroll, fetchPage, paged, empty) {
 /* ---------- Añadir addons ---------- */
 function addonField(done) {
   return field('https://…/manifest.json', function (v, input) {
-    var url = v.replace(/^stremio:\/\//, 'https://');
-    if (!/^https?:\/\/.+\/manifest\.json/.test(url)) return toast('El enlace debe terminar en /manifest.json');
-    var list = load('addons', DEFAULT_ADDONS);
-    if (list.indexOf(url) >= 0) return toast('Ese addon ya está añadido');
-    getJSON(url).then(function (m) {
-      if (!m.id || !m.resources) throw new Error('manifest');
-      save('addons', list.concat(url)); input.value = '';
-      return loadAddons().then(function () { done(m); toast('Añadido: ' + m.name, true); });
-    }).catch(function () { toast('No se ha podido leer ese addon'); });
+    installAddons([v]).then(function (r) {
+      if (r.had) return toast('Ese addon ya está añadido');
+      if (!r.added.length) return toast('No se ha podido leer ese addon. El enlace debe terminar en /manifest.json');
+      input.value = ''; done(); toast('Añadido: ' + r.added[0], true);
+    });
   });
 }
 // Importa los addons de la cuenta de Stremio: el permiso se da en el móvil escaneando un QR.
 // La clave de sesión que devuelve Stremio se usa una vez y no se guarda.
+// ---- Enlaces desde el móvil: el QR abre enlace.html y los dos aparatos se conectan entre sí (WebRTC).
+// PeerJS solo los presenta; todo va cifrado con una clave que viaja únicamente en el QR.
+function b64(bytes) { var s = ''; [].forEach.call(new Uint8Array(bytes), function (x) { s += String.fromCharCode(x); }); return btoa(s); }
+function unb64(s) { var t = atob(s), u = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; }
+function locker(raw) { // cifra y descifra objetos con AES-GCM
+  var key = crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  return {
+    seal: function (o) { var iv = crypto.getRandomValues(new Uint8Array(12)); return key.then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(o))); }).then(function (d) { return b64(iv) + '.' + b64(d); }); },
+    open: function (t) { var p = String(t).split('.'); return key.then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(p[0]) }, k, unb64(p[1])); }).then(function (d) { return JSON.parse(new TextDecoder().decode(d)); }); }
+  };
+}
+// Código QR de tamaño fijo (versión 5, nivel L: hasta 106 letras). Se dibuja aquí para que la clave no pase por ningún servicio.
+function qrMatrix(text, onlyMask) {
+  var N = 37, bits = [], exp = [], log = [], i, j, x = 1;
+  function put(v, n) { while (n--) bits.push(v >> n & 1); }
+  var raw = unescape(encodeURIComponent(text)); if (raw.length > 106) throw new Error('QR');
+  put(4, 4); put(raw.length, 8); for (i = 0; i < raw.length; i++) put(raw.charCodeAt(i), 8);
+  put(0, Math.min(4, 864 - bits.length)); while (bits.length % 8) bits.push(0);
+  for (i = 0; bits.length < 864; i++) put(i % 2 ? 0x11 : 0xec, 8);
+  for (i = 0; i < 255; i++) { exp[i] = exp[i + 255] = x; log[x] = i; x <<= 1; if (x > 255) x ^= 0x11d; }
+  var gen = [1]; for (i = 0; i < 26; i++) { var g = gen.concat(0); gen.forEach(function (c, k) { if (c) g[k + 1] ^= exp[log[c] + i]; }); gen = g; }
+  var data = []; for (i = 0; i < 864; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  var rest = data.concat(gen.slice(1).map(function () { return 0; }));
+  for (i = 0; i < 108; i++) { var f = rest[i]; if (f) for (j = 0; j < 27; j++) if (gen[j]) rest[i + j] ^= exp[log[gen[j]] + log[f]]; }
+  bits = []; data.concat(rest.slice(108)).forEach(function (b) { put(b, 8); });
+  var base = [], fixed = []; for (i = 0; i < N; i++) { base.push([]); fixed.push([]); for (j = 0; j < N; j++) { base[i].push(0); fixed[i].push(false); } }
+  function set(r, c, v) { if (r >= 0 && c >= 0 && r < N && c < N) { base[r][c] = v ? 1 : 0; fixed[r][c] = true; } }
+  [[3, 3], [3, N - 4], [N - 4, 3]].forEach(function (o) { for (var a = -4; a <= 4; a++) for (var b = -4; b <= 4; b++) { var m = Math.max(Math.abs(a), Math.abs(b)); set(o[0] + a, o[1] + b, m !== 2 && m !== 4); } });
+  for (i = 8; i < N - 8; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  for (i = -2; i <= 2; i++) for (j = -2; j <= 2; j++) set(30 + i, 30 + j, Math.max(Math.abs(i), Math.abs(j)) !== 1);
+  function format(m, mask) {
+    var d = 8 | mask, e = d, k; for (k = 0; k < 10; k++) e = (e << 1) ^ ((e >> 9) * 0x537); var w = ((d << 10) | e) ^ 0x5412;
+    function bit(n) { return w >> n & 1; }
+    for (k = 0; k <= 5; k++) m[k][8] = bit(k); m[7][8] = bit(6); m[8][8] = bit(7); m[8][7] = bit(8); for (k = 9; k < 15; k++) m[8][14 - k] = bit(k);
+    for (k = 0; k < 8; k++) m[8][N - 1 - k] = bit(k); for (k = 8; k < 15; k++) m[N - 15 + k][8] = bit(k); m[N - 8][8] = 1;
+  }
+  for (i = 0; i < 9; i++) { fixed[8][i] = fixed[i][8] = true; if (i < 8) fixed[8][N - 1 - i] = fixed[N - 1 - i][8] = true; }
+  var path = []; for (var right = N - 1, up = true; right > 0; right -= 2, up = !up) { if (right === 6) right = 5; for (i = 0; i < N; i++) for (j = 0; j < 2; j++) { var r = up ? N - 1 - i : i, c = right - j; if (!fixed[r][c]) path.push([r, c]); } }
+  var masks = [function (r, c) { return (r + c) % 2; }, function (r) { return r % 2; }, function (r, c) { return c % 3; }, function (r, c) { return (r + c) % 3; }, function (r, c) { return ((r >> 1) + Math.floor(c / 3)) % 2; },
+    function (r, c) { return r * c % 2 + r * c % 3; }, function (r, c) { return (r * c % 2 + r * c % 3) % 2; }, function (r, c) { return ((r + c) % 2 + r * c % 3) % 2; }];
+  function ugly(m) { // penaliza rachas y bloques lisos, que cuestan más de leer
+    var p = 0, a, b, h1, v1; for (a = 0; a < N; a++) { h1 = v1 = 1; for (b = 1; b < N; b++) { h1 = m[a][b] === m[a][b - 1] ? h1 + 1 : 1; v1 = m[b][a] === m[b - 1][a] ? v1 + 1 : 1; p += (h1 === 5 ? 3 : h1 > 5 ? 1 : 0) + (v1 === 5 ? 3 : v1 > 5 ? 1 : 0); if (a && m[a][b] === m[a][b - 1] && m[a][b] === m[a - 1][b] && m[a][b] === m[a - 1][b - 1]) p += 3; } } return p;
+  }
+  var best = null, low = Infinity;
+  masks.forEach(function (fn, n) {
+    if (onlyMask != null && n !== onlyMask) return;
+    var m = base.map(function (row) { return row.slice(); }); path.forEach(function (p, k) { m[p[0]][p[1]] = (bits[k] || 0) ^ (fn(p[0], p[1]) === 0 ? 1 : 0); }); format(m, n);
+    var s = ugly(m); if (s < low) { low = s; best = m; }
+  });
+  return best;
+}
+function qrCanvas(text) {
+  var m = qrMatrix(text), c = h('canvas'), z = 8, x; c.width = c.height = (37 + 8) * z; x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  m.forEach(function (row, r) { row.forEach(function (on, k) { if (on) x.fillRect((k + 4) * z, (r + 4) * z, z, z); }); });
+  return c;
+}
+// Añade addons por su enlace. Devuelve { added, had, bad }: nombres de los nuevos, cuántos ya estaban y cuántos no valen.
+function installAddons(urls) {
+  var out = { added: [], had: 0, bad: 0 }, list = load('addons', DEFAULT_ADDONS), fresh = [];
+  return Promise.all(urls.slice(0, 10).map(function (u) {
+    u = String(u).trim().replace(/^stremio:\/\//, 'https://');
+    if (!/^https?:\/\/[^\s]+\/manifest\.json(\?\S*)?$/.test(u)) { out.bad++; return; }
+    if (list.indexOf(u) >= 0 || fresh.indexOf(u) >= 0) { out.had++; return; }
+    fresh.push(u);
+    return getJSON(u).then(function (m) { if (!m.id || !m.resources) throw new Error('manifest'); out.added.push(m.name); return u; }).catch(function () { out.bad++; });
+  })).then(function (good) {
+    good = good.filter(Boolean); if (!good.length) return out;
+    save('addons', load('addons', DEFAULT_ADDONS).concat(good)); return loadAddons().then(function () { return out; });
+  });
+}
+function phoneAdd(done) {
+  var el = h('div', 'pane wide need'), box = h('div', 'qr'), state = h('p', 'qrstate', 'Preparando el código…'), again = focusable('div', 'btn', 'Generar otro código', start);
+  var closed = false, round = 0, ws = null, pc = null, timers = [];
+  add(el, h('h2', '', 'Añadir con el móvil'), box, h('p', '', '1. Escanea el código con la cámara del móvil, conectado a la misma wifi.'), h('p', '', '2. Pega el enlace del addon y pulsa Enviar.'),
+    h('p', 'small', 'El enlace va cifrado directamente a este aparato. El código sirve para un solo envío.'), state, again, focusable('div', 'btn', 'Cancelar', pop));
+  function stop() { round++; timers.forEach(clearTimeout); timers = []; if (ws) { ws.onclose = ws.onmessage = ws.onerror = null; ws.close(); ws = null; } if (pc) { pc.close(); pc = null; } }
+  push(el, function () { closed = true; stop(); }); focus(again); start();
+  function start() {
+    stop(); clear(box); var my = round, RTC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+    function live() { return !closed && my === round; }
+    function fail(t) { if (!live()) return; stop(); clear(box); state.textContent = t; }
+    if (!RTC || !window.WebSocket || !window.crypto || !crypto.subtle) return fail('Este aparato no admite el envío desde el móvil. Usa «Traer de Stremio» o escribe el enlace.');
+    state.textContent = 'Preparando el código…';
+    var raw = crypto.getRandomValues(new Uint8Array(16)), lock = locker(raw), id = [].map.call(crypto.getRandomValues(new Uint8Array(12)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    var page = (window.GUIMAR_URL || (/^http/.test(location.protocol) ? location.origin + '/' : 'https://joseptame.github.io/guimar-tv/')) + 'enlace.html#' + id + '.' + b64(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    ws = new WebSocket('wss://0.peerjs.com/peerjs?key=peerjs&id=' + id + '&token=' + id.slice(0, 10));
+    ws.onerror = ws.onclose = function () { if (pc && pc.ok) return; fail('No se ha podido conectar con el servicio que enlaza el móvil. Prueba con otro código o usa «Traer de Stremio».'); };
+    ws.onmessage = function (e) {
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; } if (!live()) return;
+      if (m.type === 'OPEN') {
+        add(clear(box), qrCanvas(page)); el.link = page; state.textContent = 'Esperando al móvil…';
+        timers.push(setTimeout(function () { fail('El código ha caducado. Genera otro.'); }, 10 * 60000));
+        (function beat() { timers.push(setTimeout(function () { if (live() && ws) { ws.send('{"type":"HEARTBEAT"}'); beat(); } }, 5000)); })();
+      } else if (m.type === 'OFFER' && m.payload && m.payload.sdp) answer(m.src, m.payload);
+    };
+    function answer(to, offer) {
+      if (pc) pc.close(); var old = !window.RTCPeerConnection, p = pc = new RTC({ iceServers: [] }), sent = false, sdp = String(offer.sdp.sdp);
+      // El navegador de la tele es de 2016: no entiende los nombres .local y prefiere el formato antiguo.
+      if (old) sdp = sdp.replace(/a=candidate:.*\.local .*\r\n/g, '').replace(/^(m=application \d+) UDP\/DTLS\/SCTP webrtc-datachannel/m, '$1 DTLS/SCTP 5000').replace(/a=sctp-port:5000/, 'a=sctpmap:5000 webrtc-datachannel 1024').replace(/a=(max-message-size|extmap-allow-mixed|ice-options).*\r\n/g, '');
+      state.textContent = 'Móvil encontrado. Conectando…';
+      function reply() { if (sent || !live() || p !== pc || !ws) return; sent = true; ws.send(JSON.stringify({ type: 'ANSWER', dst: to, payload: { sdp: { type: 'answer', sdp: p.localDescription.sdp }, type: 'data', connectionId: offer.connectionId, browser: 'chrome' } })); }
+      p.onicecandidate = function (e) { if (!e.candidate) reply(); };
+      p.ondatachannel = function (e) { if (live() && p === pc) talk(p, e.channel); };
+      p.setRemoteDescription(new (window.RTCSessionDescription || window.webkitRTCSessionDescription)({ type: 'offer', sdp: sdp })).then(function () { return p.createAnswer(); }).then(function (d) { return p.setLocalDescription(d); })
+        .then(function () { timers.push(setTimeout(reply, 1500)); }).catch(function () { fail('Este aparato no admite el envío desde el móvil. Usa «Traer de Stremio» o escribe el enlace.'); });
+    }
+    function talk(p, ch) {
+      var busy = false;
+      function opened() { if (!live() || p !== pc) return; p.ok = true; state.textContent = 'Móvil conectado. Pega allí el enlace y pulsa Enviar.'; }
+      ch.onopen = opened; if (ch.readyState === 'open') opened();
+      ch.onclose = function () { if (live() && p === pc && !busy) { p.ok = false; state.textContent = 'El móvil se ha desconectado. Vuelve a abrir la página o genera otro código.'; } };
+      ch.onmessage = function (e) {
+        if (!live() || busy) return; busy = true;
+        lock.open(e.data).then(function (o) { if (!Array.isArray(o.links)) throw new Error('datos'); state.textContent = 'Comprobando el enlace…'; return installAddons(o.links); }).then(function (r) {
+          return lock.seal({ result: r }).then(function (t) {
+            if (ch.readyState === 'open') ch.send(t); busy = false; if (!live()) return;
+            if (!r.added.length) { state.textContent = r.had ? 'Ese addon ya estaba añadido. Puedes enviar otro.' : 'No se ha podido leer ese addon. Revisa el enlace en el móvil.'; return; }
+            busy = true; state.textContent = 'Añadido: ' + r.added.join(', ');
+            timers.push(setTimeout(function () { if (!live()) return; pop(); toast('Añadido: ' + r.added.join(', '), true); done(); }, 900)); // da tiempo a que el móvil reciba la respuesta
+          });
+        }).catch(function () { busy = false; });
+      };
+    }
+  }
+}
+// ---- Cuentas de Real-Debrid enlazadas: [{ key, from: [addons] }]
+function rdLinked() {
+  var out = []; addons.forEach(function (a) {
+    var u = a.url; try { u = decodeURIComponent(u); } catch (e) {} var m = /realdebrid=([A-Za-z0-9]+)/i.exec(u); if (!m) return;
+    var one = out.filter(function (x) { return x.key === m[1]; })[0]; if (!one) out.push(one = { key: m[1], from: [] }); one.from.push(a.error ? 'un addon sin conexión' : a.m.name);
+  }); return out;
+}
+function rdState(one) { // { level: good | warn | bad | '', text, user, until }
+  return request_('https://api.real-debrid.com/rest/1.0/user', { headers: { Authorization: 'Bearer ' + one.key } }, 15000).then(function (r) {
+    if (r.status === 401 || r.status === 403) return { level: 'bad', text: 'Clave no válida', help: 'Real-Debrid no acepta la clave. Crea de nuevo el enlace del addon con la clave actual y envíalo desde Addons.' };
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var u = JSON.parse(r.text), end = new Date(u.expiration), days = Math.ceil((end - Date.now()) / 864e5), on = (u.type === 'premium' || u.premium > 0) && !(days <= 0);
+    if (!on) return { level: 'bad', text: 'Caducada', user: u.username, help: 'Renueva la cuenta en la web de Real-Debrid para volver a ver los enlaces.' };
+    var left = days === 1 ? 'queda 1 día' : 'quedan ' + days + ' días';
+    return { level: days < 7 ? 'warn' : 'good', text: 'Activa', user: u.username, until: isNaN(days) ? '' : end.getDate() + ' de ' + MONTHS_ES[end.getMonth()] + ' de ' + end.getFullYear() + ' · ' + left, left: isNaN(days) ? 'Activa' : 'Activa · ' + left, help: days < 7 ? 'Está a punto de caducar. Renuévala en la web de Real-Debrid.' : '' };
+  }).catch(function () { return { level: '', text: 'No se ha podido consultar', help: 'Comprueba la conexión y vuelve a entrar en esta sección.' }; });
+}
+var MONTHS_ES = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+// ---- Ajustes: secciones a la izquierda y su contenido a la derecha
+var setAt = 'addons';
+function settingsView() {
+  request++; var my = request;
+  var secs = h('div', 'secs'), body = h('div', 'scroll setbody'), cols = h('div', 'settings cols'), timer = null, subtitle = {}, opened = null;
+  add(content, add(h('div', 'bar'), h('h1', '', 'Ajustes'), h('div', 'rule')), add(cols, secs, body));
+  function here(name) { return my === request && opened === name && document.contains(body); }
+  function again() { show('settings', true); }
+  var SECTIONS = {
+    addons: ['Addons', addons.length + (addons.length === 1 ? ' instalado' : ' instalados'), function () {
+      add(body, h('h2', '', 'Addons'), h('p', '', 'De ellos salen los catálogos, los enlaces y los subtítulos. Se guardan solo en este aparato. Pulsa uno para quitarlo.'));
+      addons.forEach(function (a) { // solo el nombre: la dirección puede llevar una clave
+        var dot = h('i', 'led'), now = h('em', '', 'Comprobando…'), name = a.m && a.m.name || 'Addon sin conexión';
+        var r = focusable('div', 'row addon', null, function () {
+          pane('¿Quitar ' + name + '?', [{ label: 'No, conservarlo', run: function () {} }, { label: 'Sí, quitarlo', run: function () {
+            save('addons', load('addons', DEFAULT_ADDONS).filter(function (u) { return u !== a.url; })); loadAddons().then(again);
+          } }]);
+        });
+        add(body, add(r, dot, add(h('div', 'grow'), h('b', '', name), h('small', '', a.m ? 'Da ' + (gives(a) || 'otros contenidos') : '')), now));
+        getJSON(a.url, 10000).then(function () { dot.className = 'led good'; now.textContent = 'Conectado'; }, function () { dot.className = 'led bad'; now.textContent = 'No responde'; });
+      });
+      var typed = h('div', 'typed hide'), line = addonField(again);
+      add(body, add(h('div', 'acts3'), focusable('div', 'btn main', 'Añadir con el móvil', function () { phoneAdd(again); }), focusable('div', 'btn', 'Traer de Stremio', function () { importQR(again); }),
+        focusable('div', 'btn', 'Escribir un enlace', function () { typed.classList.remove('hide'); focus(line); })),
+        add(typed, h('p', '', 'Escribe el enlace de instalación, el que termina en manifest.json, y pulsa Intro.'), line));
+    }],
+    quality: ['Calidades', '', function () { qualitySettings(body, count); }],
+    subs: ['Subtítulos', 'Tamaño, color y fondo', function () {
+      var demo = h('div', 'subs'), line = h('span', '', 'Así se verán tus subtítulos'), shot = h('div', 'demo'); add(demo, line);
+      function look() { var s = subStyle(); demo.className = 'subs size' + s.size + ' color' + s.color + ' back' + s.back + ' place' + s.place; }
+      add(body, h('h2', '', 'Subtítulos'), h('p', '', 'Se aplica a los subtítulos de los addons en todos los vídeos de este aparato.'), add(shot, demo)); look();
+      Object.keys(SUBS).forEach(function (k) {
+        var row = h('div', 'pills'), all = SUBS[k][1].map(function (name, n) { var b = focusable('div', 'pill', null, function () { var c = subStyle(); c[k] = n; save('subs', c); look(); mark(); }); if (k === 'color') add(b, h('i', 'dot color' + n)); add(b, h('span', '', name)); add(row, b); return b; });
+        function mark() { var now = subStyle()[k]; all.forEach(function (b, n) { b.classList.toggle('on', n === now); }); }
+        mark(); add(body, add(h('div', 'subrow'), h('div', 'qlabel', SUBS[k][0]), row));
+      });
+    }],
+    rd: ['Real-Debrid', 'Estado de tu cuenta', function () {
+      var all = rdLinked(); add(body, h('h2', '', 'Real-Debrid'));
+      if (!all.length) return add(body, h('p', '', 'No hay ninguna cuenta enlazada en este aparato. Se enlaza sola al añadir un addon configurado con tu Real-Debrid, por ejemplo Torrentio.'), focusable('div', 'btn main', 'Añadir con el móvil', function () { phoneAdd(again); }));
+      if (all.length > 1) add(body, h('p', '', 'Tus addons usan ' + all.length + ' cuentas distintas.'));
+      all.forEach(function (one) {
+        var box = h('div', 'account'); add(body, add(box, h('p', '', 'Consultando tu cuenta…')));
+        rdState(one).then(function (s) {
+          if (!here('rd')) return; clear(box);
+          function line(name, value, led) { if (value) add(box, add(h('div', 'inforow'), h('span', '', name), led ? add(h('b'), h('i', 'led ' + s.level), document.createTextNode(value)) : h('b', '', value))); }
+          line('Estado', s.text, true); line('Usuario', s.user); line('Caduca', s.until); line('Enlazada desde', one.from.join(', ')); if (s.help) add(box, h('p', 'help ' + s.level, s.help));
+          if (all.length === 1) { subtitle.rd.textContent = s.left || s.text; subtitle.rd.className = s.level === 'good' ? '' : s.level; }
+        });
+      });
+    }],
+    about: ['Acerca de', 'Versión y TMDB', function () {
+      var v = load('version', null) || {}, when = v.date ? new Date(v.date) : null, code = v.js && v.version || window.GUIMAR_VERSION || '';
+      add(body, h('h2', '', 'Acerca de'), add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Versión'), h('b', '', code ? (when ? when.getDate() + ' de ' + MONTHS_ES[when.getMonth()] + ' de ' + when.getFullYear() + ', ' + when.getHours() + ':' + ('0' + when.getMinutes()).slice(-2) + ' · ' : '') + code.slice(0, 6) : 'de pruebas, en el PC')),
+        h('p', 'help', 'Guimar se actualiza sola al cerrarla y volver a abrirla.')), h('h2', '', 'Tráilers y fichas en español'));
+      tmdbSettings(body, again);
+    }]
+  };
+  function count() { var n = hiddenQualities().length; subtitle.quality.textContent = !n ? 'Se muestran todas' : n === 1 ? '1 oculta' : n + ' ocultas'; }
+  function open(name) {
+    clearTimeout(timer); if (opened === name) return; opened = setAt = name; clear(body); body.scrollTop = 0;
+    [].forEach.call(secs.children, function (s) { s.classList.toggle('on', s.name_ === name); }); SECTIONS[name][2]();
+  }
+  Object.keys(SECTIONS).forEach(function (k) {
+    var s = focusable('div', 'sec', null, function () { open(k); focus(body.querySelector('.f')); }); s.name_ = k; s.open_ = function () { open(k); };
+    // Con el puntero se cruzan secciones de paso: se espera un instante antes de cambiar.
+    s.addEventListener('focus', function () { clearTimeout(timer); timer = setTimeout(function () { if (document.activeElement === s) open(k); }, 120); });
+    add(secs, add(s, h('b', '', SECTIONS[k][0]), subtitle[k] = h('small', '', SECTIONS[k][1])));
+  });
+  count(); open(setAt);
+}
+function settingsMove(cur, dir) { // devuelve true si ya ha movido la selección
+  var body = content.querySelector('.setbody'), secs = content.querySelector('.secs'); if (!body || layers.length > 1) return false;
+  if (secs.contains(cur)) {
+    if (dir === 'left') return false;
+    if (dir === 'right') { cur.open_(); focus(body.querySelector('.f')); return true; }
+    var n = dir === 'up' ? cur.previousElementSibling : cur.nextElementSibling; if (n) focus(n); return true;
+  }
+  if (!body.contains(cur)) return false;
+  var r = cur.getBoundingClientRect(), best = null, low = Infinity;
+  [].forEach.call(body.querySelectorAll('.f'), function (e) {
+    var q = e.getBoundingClientRect(), d = dir === 'left' ? r.left - q.right : dir === 'right' ? q.left - r.right : dir === 'up' ? r.top - q.bottom : q.top - r.bottom; if (e === cur || !q.width || d < -4) return;
+    var side_ = dir === 'left' || dir === 'right'; if (side_ && (q.top >= r.bottom || q.bottom <= r.top)) return;
+    var v = d * (side_ ? 1 : 4) + (side_ ? 0 : Math.abs(q.left - r.left)); if (v < low) { low = v; best = e; }
+  });
+  if (best) focus(best); else if (dir === 'left') focus(secs.querySelector('.on')); else if (dir === 'up') body.scrollTop = 0; else if (dir === 'down') body.scrollTop = body.scrollHeight;
+  return true;
+}
+function tmdbSettings(s, again) {
+  if (!load('tmdb', '') && configKey()) {
+    add(s, h('p', '', 'Clave de TMDB incluida en la app. Los tráilers se buscan primero en castellano.'));
+  } else if (tmdbKey()) {
+    add(s, h('p', '', 'Clave de TMDB guardada en este dispositivo. Los tráilers se buscan primero en castellano.'),
+      focusable('div', 'btn', 'Quitar la clave', function () { localStorage.removeItem('guimar.tmdb'); tmdbCache = {}; again(); toast('Clave quitada', true); }));
+  } else {
+    add(s, h('p', '', 'Pega tu clave gratuita de TMDB (themoviedb.org → Ajustes → API) y pulsa Intro. Se guarda solo en este dispositivo.'),
+      field('Clave de TMDB', function (v, input) {
+        if (!/^([0-9a-f]{32}|eyJ[\w-]+\.[\w-]+\.[\w-]+)$/i.test(v)) return toast('Esa clave no tiene el formato de TMDB');
+        tmdb('authentication', null, v).then(function () {
+          input.value = ''; save('tmdb', v); tmdbCache = {}; again(); toast('Clave de TMDB guardada', true);
+        }).catch(function (e) { toast(/401/.test(e.message) ? 'TMDB no acepta esa clave' : 'No se ha podido conectar con TMDB'); });
+      }));
+  }
+  add(s, h('p', 'legal', 'Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.'));
+}
 function importQR(done) {
   var el = h('div', 'pane wide need'), box = h('div', 'qr'), state = h('p', 'qrstate', 'Preparando el código…'), again = focusable('div', 'btn', 'Generar otro código', start);
   var closed = false, timer, round = 0;
-  add(el, h('h2', '', 'Añadir addons con el móvil'), box,
+  add(el, h('h2', '', 'Traer los addons de Stremio'), box,
     h('p', '', '1. Escanea el código con la cámara del móvil.'), h('p', '', '2. Entra en tu cuenta de Stremio y acepta.'),
     h('p', '', '3. Guimar añadirá aquí todos los addons de esa cuenta.'), state, again, focusable('div', 'btn', 'Cancelar', pop));
   push(el, function () { closed = true; clearTimeout(timer); });
@@ -704,48 +951,13 @@ var views = {
     draw();
     onReturn = function () { if (mark() !== key) draw(); checkNews(); }; setTimeout(checkNews, 1500);
   },
-  settings: function () {
-    request++;
-    var s = h('div', 'scroll settings'); add(content, add(h('div', 'bar'), h('h1', '', 'Ajustes'), h('div', 'rule')), s);
-    qualitySettings(s);
-    add(s, h('h2', '', 'Añadir con el móvil'), h('p', '', 'Escanea un código QR, acepta en Stremio y Guimar traerá todos los addons de tu cuenta.'),
-      focusable('div', 'btn main', 'Mostrar código QR', function () { importQR(function () { show('settings', true); }); }));
-    add(s, h('h2', '', 'Añadir con un enlace'), h('p', '', 'Pega el enlace de instalación del addon (termina en manifest.json). Se guarda solo en este dispositivo. El enlace de Torrentio incluye tu clave de Real-Debrid: no lo compartas.'));
-    add(s, addonField(function () { show('settings', true); }), h('h2', '', 'Addons instalados'));
-    addons.forEach(function (a) {
-      // Solo nombre y servidor: la dirección completa puede llevar una clave.
-      var host = ''; try { host = new URL(a.url).host; } catch (e) {}
-      var r = focusable('div', 'row', a.error ? 'Addon sin conexión' : a.m.name, function () {
-        pane('¿Quitar este addon?', [{ label: 'No, conservarlo', run: function () {} }, { label: 'Sí, quitarlo', run: function () {
-          save('addons', load('addons', DEFAULT_ADDONS).filter(function (u) { return u !== a.url; }));
-          loadAddons().then(function () { show('settings', true); });
-        } }]);
-      });
-      add(s, add(r, h('small', '', [a.error ? '' : 'Da ' + (gives(a) || 'otros contenidos'), host, 'pulsa para quitarlo'].filter(Boolean).join(' · '))));
-    });
-    add(s, h('h2', '', 'Tráilers y fichas en español'));
-    if (!load('tmdb', '') && configKey()) {
-      add(s, h('p', '', 'Clave de TMDB incluida en la app. Los tráilers se buscan primero en castellano.'));
-    } else if (tmdbKey()) {
-      add(s, h('p', '', 'Clave de TMDB guardada en este dispositivo. Los tráilers se buscan primero en castellano.'),
-        focusable('div', 'btn', 'Quitar la clave', function () { localStorage.removeItem('guimar.tmdb'); tmdbCache = {}; show('settings', true); toast('Clave quitada', true); }));
-    } else {
-      add(s, h('p', '', 'Pega tu clave gratuita de TMDB (themoviedb.org → Ajustes → API) y pulsa Intro. Se guarda solo en este dispositivo.'),
-        field('Clave de TMDB', function (v, input) {
-          if (!/^([0-9a-f]{32}|eyJ[\w-]+\.[\w-]+\.[\w-]+)$/i.test(v)) return toast('Esa clave no tiene el formato de TMDB');
-          tmdb('authentication', null, v).then(function () {
-            input.value = ''; save('tmdb', v); tmdbCache = {}; show('settings', true); toast('Clave de TMDB guardada', true);
-          }).catch(function (e) { toast(/401/.test(e.message) ? 'TMDB no acepta esa clave' : 'No se ha podido conectar con TMDB'); });
-        }));
-    }
-    add(s, h('p', 'legal', 'Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.'));
-  }
+  settings: settingsView
 };
 function show(view, focusContent) {
   [].forEach.call(document.querySelectorAll('.nav'), function (n) { n.classList.toggle('on', n.dataset.view === view); });
   onReturn = onPreview = onType = null; clear(content); views[view]();
   // Inicio elige él mismo el foco cuando llega su primera fila.
-  if (focusContent && view !== 'home') focus(content.querySelector('.f'));
+  if (focusContent && view !== 'home') focus(content.querySelector('.sec.on') || content.querySelector('.f'));
   menu();
 }
 [].forEach.call(document.querySelectorAll('.nav'), function (n) { n.tabIndex = -1; n.onclick = function () { while (layers.length > 1) pop(); show(n.dataset.view, true); if (!content.contains(document.activeElement)) focus(n); }; });
@@ -1243,14 +1455,14 @@ function qualities(text) { // solo cuenta una resolución, la mayor; «Sin indic
   QUALITIES.Formato.forEach(function (q) { if (is(q)) out.push(q[0]); });
   return out;
 }
-function qualitySettings(box) {
+function qualitySettings(box, changed) {
   add(box, h('h2', '', 'Calidades'), h('p', '', 'Pulsa una para mostrarla u ocultarla en la lista de enlaces. Se guarda al momento en este dispositivo.'));
   Object.keys(QUALITIES).forEach(function (group) {
     var row = h('div', 'pills quals'); add(box, h('div', 'qlabel', group), row);
     QUALITIES[group].forEach(function (q) {
       var b = focusable('div', 'pill', null, function () {
         var off = hiddenQualities(), i = off.indexOf(q[0]); if (i < 0) off.push(q[0]); else off.splice(i, 1);
-        save('hideq', off); paint();
+        save('hideq', off); paint(); if (changed) changed();
       });
       function paint() { var off = hiddenQualities().indexOf(q[0]) >= 0; b.classList.toggle('off', off); b.textContent = (off ? '✕  ' : '✓  ') + q[1]; }
       paint(); add(row, b);
@@ -1301,8 +1513,9 @@ function needAddon(type, id, title, meta, ep) {
   var broken = addons.some(function (a) { return a.error; }), el = h('div', 'pane wide need');
   add(el, h('h2', '', 'Falta un addon de enlaces'),
     h('p', '', broken ? 'Alguno de tus addons no responde y los demás no ofrecen enlaces para este título. Vuelve a intentarlo o revisa Ajustes.'
-      : 'Guimar todavía no tiene ningún addon que dé enlaces para este título. Tráelos de tu Stremio con el móvil, o pega el enlace de instalación de uno.'),
-    focusable('div', 'btn main', 'Añadir con el móvil (QR)', function () { importQR(function () { pop(); streams(type, id, title, meta, ep); }); }), h('p', 'small', 'O pega el enlace del addon, el que termina en manifest.json, y pulsa Intro:'),
+      : 'Guimar todavía no tiene ningún addon que dé enlaces para este título. Envía su enlace desde el móvil, o trae los de tu cuenta de Stremio.'),
+    focusable('div', 'btn main', 'Añadir con el móvil', function () { phoneAdd(function () { pop(); streams(type, id, title, meta, ep); }); }),
+    focusable('div', 'btn', 'Traer de Stremio', function () { importQR(function () { pop(); streams(type, id, title, meta, ep); }); }), h('p', 'small', 'O pega el enlace del addon, el que termina en manifest.json, y pulsa Intro:'),
     addonField(function () { pop(); streams(type, id, title, meta, ep); }),
     h('p', 'small', 'Lo encuentras en la página de configuración del addon, después de poner tu Real-Debrid, con la opción de copiar el enlace. Solo se guarda en este dispositivo.'),
     focusable('div', 'btn', 'Volver', pop));

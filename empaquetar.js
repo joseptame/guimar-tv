@@ -44,13 +44,14 @@ if (!url) try {
 } catch (e) {}
 
 const key = (/tmdb:\s*'([^']+)'/.exec(fs.existsSync(path.join(__dirname, 'app/config.js')) ? read('app/config.js') : '') || [])[1];
-const bundle = JSON.stringify(Object.assign({ version }, code));
+const bundle = JSON.stringify(Object.assign({ version, date: new Date().toISOString() }, code));
 if (key && bundle.includes(key)) throw new Error('La clave de TMDB está dentro del código: no se publica');
 fs.mkdirSync(path.join(__dirname, 'docs'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, 'docs/guimar.json'), bundle);
 fs.writeFileSync(path.join(__dirname, 'docs/version.json'), JSON.stringify({ version }));
 fs.writeFileSync(path.join(__dirname, 'docs/.nojekyll'), '');
 fs.copyFileSync(path.join(__dirname, 'app/trailer.html'), path.join(__dirname, 'docs/trailer.html')); // la tele lo abre desde aquí
+fs.copyFileSync(path.join(__dirname, 'app/enlace.html'), path.join(__dirname, 'docs/enlace.html')); // la abre el móvil con el código QR
 
 const data = {}; let size = 0;
 const tvPage = page.replace(body, () => splash + '<div id="app">' + body.replace(splash, '') + '</div>').replace('<script src="app.js"></script>', '<script src="arranque.js"></script>');
