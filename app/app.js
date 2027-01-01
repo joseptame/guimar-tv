@@ -291,6 +291,8 @@ function move(dir) {
     if (v < score) { score = v; best = e; }
   });
   if (best && best.closest('#side') && !cur.closest('#side')) { l.left = cur; best = document.querySelector('.nav.on') || best; }
+  var shelf = best && !horiz && best.closest('.related');
+  if (shelf && !shelf.contains(cur)) best = shelf.querySelector('.f'); // al cambiar de fila en la ficha, siempre al primer título
   if (best) focus(best);
 }
 var ARROWS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
