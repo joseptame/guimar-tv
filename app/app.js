@@ -147,7 +147,7 @@ function shellUpdate(m) {
 function shellAsk() {
   clearTimeout(shellWait); if (layers.length > 1 || document.hidden || document.querySelector('.native')) { shellWait = setTimeout(shellAsk, 5000); return; }
   save('updatelater', Date.now());
-  pane('Hay una versión nueva de Guimar', [{ label: 'Actualizar ahora', note: 'Versión ' + shellNew + '. Tus addons y Siguiendo se conservan. Al terminar, vuelve a abrir Guimar.', run: function () { tellShell({ cmd: 'update' }); } }, { label: 'Más tarde', note: 'También puedes hacerlo en Ajustes → Acerca de.', run: function () {} }]);
+  pane('Hay una versión nueva de Guimar', [{ label: 'Actualizar ahora', note: 'Versión ' + shellNew + '. Tus addons y Siguiendo se conservan. La primera vez Android pide permiso: activa Guimar en la lista y, si se cierra, vuelve a abrirlo.', run: function () { tellShell({ cmd: 'update' }); } }, { label: 'Más tarde', note: 'También puedes hacerlo en Ajustes → Acerca de.', run: function () {} }]);
 }
 // Real-Debrid no acepta llamadas desde páginas web: en Android las hace la propia app.
 var asks = {}, askCount = 0;

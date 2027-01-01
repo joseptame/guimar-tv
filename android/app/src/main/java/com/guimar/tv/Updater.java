@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
@@ -35,12 +36,14 @@ final class Updater {
     private final Ear ear;
     private final File file;
     private String name = "";
-    private boolean ready = false, busy = false, asked = false;
+    private final SharedPreferences notes; // algunos Android cierran la app al darle el permiso: se apunta para seguir al volver
+    private boolean ready = false, busy = false;
 
     Updater(Activity app, ExecutorService net, Ear ear) {
         this.app = app;
         this.net = net;
         this.ear = ear;
+        notes = app.getSharedPreferences("actualizar", Context.MODE_PRIVATE);
         file = new File(app.getCacheDir(), "guimar.apk");
         live = this;
     }
@@ -62,7 +65,7 @@ final class Updater {
                 if (!good(sum)) { file.delete(); return; }
                 name = n;
                 ready = true;
-                say("ready");
+                app.runOnUiThread(() -> { busy = false; if (live != this) return; if (!resume()) ear.heard("ready", name); });
             } catch (Exception ignored) { // sin conexión o publicación a medias: se volverá a mirar
             } finally {
                 busy = false;
@@ -116,11 +119,11 @@ final class Updater {
     void install() {
         if (!ready || busy) return;
         if (!allowed()) { // Android lo pide una sola vez
-            asked = true;
+            notes.edit().putLong("pedido", System.currentTimeMillis()).commit();
             try {
                 app.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.getPackageName())));
             } catch (RuntimeException e) {
-                asked = false;
+                notes.edit().clear().apply();
                 say("permission");
             }
             return;
@@ -154,9 +157,16 @@ final class Updater {
 
     /** De vuelta de los ajustes de Android: si ya lo ha permitido, se sigue. */
     void resumed() {
-        if (!asked) return;
-        asked = false;
-        if (allowed()) install(); else say("permission");
+        if (ready && !busy && notes.contains("pedido") && !resume()) say("permission");
+    }
+
+    private boolean resume() {
+        long at = notes.getLong("pedido", 0);
+        if (at == 0) return false;
+        notes.edit().clear().apply();
+        if (!allowed() || Math.abs(System.currentTimeMillis() - at) > 15 * 60000) return false;
+        install();
+        return true;
     }
 
     public static final class Result extends BroadcastReceiver {
@@ -169,7 +179,7 @@ final class Updater {
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
                 try { u.app.startActivity(ask); } catch (RuntimeException e) { u.say("error"); }
-            } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) u.say("cancelled");
+            } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) u.say("ready");
             else if (status != PackageInstaller.STATUS_SUCCESS) u.say("error");
         }
     }
