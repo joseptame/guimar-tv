@@ -648,10 +648,12 @@ function syncLocal() {
 function syncCall(path, method, body) {
   return request_(SYNC_DB + path, { method: method || 'GET', body: body && JSON.stringify(body) }, 20000).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text ? JSON.parse(r.text) : null; });
 }
-// Al unirse, lo que está en los dos sitios se queda con el minuto más avanzado; lo demás se suma.
+// Al unirse, lo que está en los dos sitios se queda con el capítulo y el minuto más avanzados; lo demás se suma.
 function syncMineFirst(key, mine, theirs) {
   if (!theirs) return true; if (key[0] === 'p') return +mine > +theirs; if (key[0] !== 'l') return false;
-  var a = JSON.parse(mine), b = JSON.parse(theirs); return !b.video && !!a.video || (a.video === b.video && (a.t || 0) > (b.t || 0));
+  var a = JSON.parse(mine), b = JSON.parse(theirs); if (!a.video || !b.video) return !!a.video;
+  function place(r) { var e = /^T(\d+) E(\d+)$/.exec(r.ep || ''); return e ? e[1] * 1e5 + +e[2] : -1; }
+  return a.video === b.video || place(a) === place(b) ? (a.t || 0) > (b.t || 0) : place(a) > place(b);
 }
 function syncApply(list, first) {
   var lib = load('library', []), w = load('watched', {}), p = load('progress', {});
