@@ -2058,7 +2058,7 @@ function play(s, type, id, title, meta, ep, addon) {
     if (v.native) {
       var on = [].filter.call(tr, function (t) { return t.enabled; })[0] || tr[0];
       if (on && on.ok === false) warn('Este aparato no puede reproducir el audio' + (/dts/i.test(on.mime) ? ' DTS' : '') + ' de este enlace. Prueba con «Otro enlace».');
-      addSubs((v.inner || []).map(function (t, i) { return { inner: i, lang: t.language || 'und', label: t.label, forced: t.forced }; }));
+      addSubs((v.inner || []).map(function (t, i) { return { inner: i, lang: t.language || 'und', label: t.label, forced: t.forced, image: t.image }; }));
     }
     paint();
   };
@@ -2075,12 +2075,12 @@ function play(s, type, id, title, meta, ep, addon) {
   function addSubs(list) {
     var first = ['es', 'mx', 'gb'];
     var file = [s.name, s.title || s.description, (s.behaviorHints || {}).filename].filter(Boolean).join(' ');
-    // Una sola pista sin nombre en el idioma del audio suele traducir solo carteles: los completos van en imágenes y no se ofrecen.
+    // Una sola pista sin nombre en el idioma del audio suele traducir solo carteles: los completos van en imágenes.
     function signs(x, l) {
-      return !/complet|full|sdh|\bcc\b/i.test(x.label || '') && list.filter(function (y) { return y.inner != null && subLang(y.lang).name === l.name; }).length === 1 && [].some.call(v.audioTracks || [], function (t) { return trackLang(t) === l.flag; });
+      return !x.image && !/complet|full|sdh|\bcc\b/i.test(x.label || '') && list.filter(function (y) { return y.inner != null && !y.image && subLang(y.lang).name === l.name; }).length === 1 && [].some.call(v.audioTracks || [], function (t) { return trackLang(t) === l.flag; });
     }
     (list || []).forEach(function (x) {
-      if (!x.url && x.inner == null) return; var l = subLang(x.lang), forced = x.forced || /forz|forced/i.test(x.label || ''), few = x.inner != null && !forced && signs(x, l), fit = x.inner != null ? { p: forced || few ? -1000 : 1000, note: 'Dentro del archivo' + (forced ? ' · solo carteles' : few ? ' · quizá solo carteles' : '') } : matchSub(x, file);
+      if (!x.url && x.inner == null) return; var l = subLang(x.lang), forced = x.forced || /forz|forced/i.test(x.label || ''), few = x.inner != null && !forced && signs(x, l), fit = x.inner != null ? { p: forced || few ? -1000 : 1000, note: 'Dentro del archivo' + (x.image ? ' · en imagen' : '') + (/sdh|sordos/i.test(x.label || '') ? ' · para sordos' : '') + (forced ? ' · solo carteles' : few ? ' · quizá solo carteles' : '') } : matchSub(x, file);
       if (l.flag === 'es' && /latino|latam|latin ?am|[._ -]es[._-](419|mx|la)\b/i.test([x.movieReleaseName, x.subtitleFileName, x.releaseGroup, x.label].join(' '))) l = subLang('es-419');
       subList.push({ url: x.url, inner: x.inner, l: l, p: fit.p, note: fit.note, at: subList.length });
     });

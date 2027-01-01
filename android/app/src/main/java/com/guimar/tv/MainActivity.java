@@ -40,6 +40,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.SubtitleView;
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
@@ -72,6 +73,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private PlayerView view;
+    private SubtitleView pictures; // subtítulos en imagen; los de texto los pinta Guimar
     private ExoPlayer player;
     private JavaScriptReplyProxy page; // por aquí se contesta a Guimar
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -94,6 +96,8 @@ public class MainActivity extends Activity {
         view.setVisibility(View.GONE);
         if (view.getSubtitleView() != null) view.getSubtitleView().setVisibility(View.GONE); // los pinta Guimar
         root.addView(view, full());
+        pictures = new SubtitleView(this); // a pantalla completa: sus medidas son las del BluRay, no las del vídeo recortado
+        root.addView(pictures, full());
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             TextView t = new TextView(this);
             t.setText("Guimar necesita una versión más nueva de «Android System WebView».\nActualízala en Play Store y vuelve a abrir Guimar.");
@@ -203,7 +207,7 @@ public class MainActivity extends Activity {
         if (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme())) { event("error", "code", 4); return; }
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000);
         player = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(http))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(http, new Extractors()))
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
                 .setHandleAudioBecomingNoisy(true).build();
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setPreferredAudioLanguage("es").setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build());
@@ -223,7 +227,12 @@ public class MainActivity extends Activity {
             @Override
             public void onCues(CueGroup group) {
                 StringBuilder text = new StringBuilder();
-                for (Cue c : group.cues) if (c.text != null) text.append(text.length() > 0 ? "\n" : "").append(c.text);
+                List<Cue> images = new ArrayList<>();
+                for (Cue c : group.cues) {
+                    if (c.bitmap != null) images.add(c);
+                    else if (c.text != null) text.append(text.length() > 0 ? "\n" : "").append(c.text);
+                }
+                pictures.setCues(images);
                 event("cue", "text", text.toString());
             }
 
@@ -274,11 +283,12 @@ public class MainActivity extends Activity {
             for (int i = 0; i < g.length; i++) {
                 Format f = g.getTrackFormat(i);
                 String mime = String.valueOf(f.codecs != null && MimeTypes.APPLICATION_MEDIA3_CUES.equals(f.sampleMimeType) ? f.codecs : f.sampleMimeType);
-                if (type == C.TRACK_TYPE_TEXT && (mime.contains("pgs") || mime.contains("vobsub") || mime.contains("dvbsubs") || !g.isTrackSupported(i))) continue; // son imágenes, no texto
+                boolean image = mime.contains("pgs") || mime.contains("vobsub") || mime.contains("dvbsubs");
+                if (type == C.TRACK_TYPE_TEXT && !g.isTrackSupported(i)) continue;
                 groups.add(g);
                 tracks.add(i);
                 try {
-                    out.put(new JSONObject().put("language", f.language == null ? "" : f.language).put("label", f.label == null ? "" : f.label).put("mime", mime)
+                    out.put(new JSONObject().put("language", f.language == null ? "" : f.language).put("label", f.label == null ? "" : f.label).put("mime", mime).put("image", image)
                             .put("on", g.isTrackSelected(i)).put("ok", g.isTrackSupported(i)).put("forced", (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0));
                 } catch (JSONException ignored) {
                 }
@@ -298,6 +308,7 @@ public class MainActivity extends Activity {
     private void close() {
         clock.removeCallbacks(tick);
         root.setKeepScreenOn(false);
+        pictures.setCues(null);
         if (player == null) return;
         view.setPlayer(null);
         view.setVisibility(View.GONE);
