@@ -11,6 +11,13 @@ var GENRES = { Action: 'Acción', Adventure: 'Aventura', Animation: 'Animación'
 
 /* ---------- Utilidades ---------- */
 function load(key, def) { try { return JSON.parse(localStorage.getItem('guimar.' + key)) || def; } catch (e) { return def; } }
+// Solo para mirar, nunca para cambiar lo que devuelve: no vuelve a interpretar lo guardado si no ha cambiado.
+var glances = {};
+function glance(key) {
+  var raw = localStorage.getItem('guimar.' + key) || '', g = glances[key];
+  if (!g || g.raw !== raw) { g = glances[key] = { raw: raw, v: load(key, {}), ids: {} }; if (Array.isArray(g.v)) g.v.forEach(function (x) { g.ids[x.id] = 1; }); }
+  return g;
+}
 function save(key, v) { try { localStorage.setItem('guimar.' + key, JSON.stringify(v)); } catch (e) { toast('No se ha podido guardar'); } }
 // Todo el texto externo entra como textContent, nunca como HTML.
 function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text).replace(/&(amp|apos|quot|#0?39);/g, function (x, k) { return k === 'amp' ? '&' : k === 'quot' ? '"' : "'"; }); return e; }
@@ -33,14 +40,25 @@ function clock(s) { s = Math.max(0, Math.floor(s || 0)); var m = Math.floor(s / 
 
 /* ---------- Addons ---------- */
 var addons = [];
-function loadAddons() {
-  return Promise.all(load('addons', DEFAULT_ADDONS).map(function (url) {
-    return getJSON(url).then(function (m) { return { url: url, base: url.replace(/\/manifest\.json.*$/, ''), m: m }; })
-      .catch(function () { return { url: url, error: true }; });
+// Los manifiestos se recuerdan: con quick se arranca con ellos al momento y se ponen al día por detrás.
+var addonsTurn = 0;
+function loadAddons(quick) {
+  var turn = ++addonsTurn, urls = load('addons', DEFAULT_ADDONS), kept = load('manifests', {});
+  function made(url, m) { return { url: url, base: url.replace(/\/manifest\.json.*$/, ''), m: m }; }
+  function std(a) { return DEFAULT_ADDONS.indexOf(a.url) >= 0; }
+  function use(list) { addons = list.filter(function (a) { return !std(a); }).concat(list.filter(std)); }
+  var fresh = Promise.all(urls.map(function (url) {
+    return getJSON(url, 10000).then(function (m) { if (!m || !m.id) throw new Error('manifest'); return made(url, m); })
+      .catch(function () { return kept[url] ? made(url, kept[url]) : { url: url, error: true }; });
   })).then(function (list) {
-    function std(a) { return DEFAULT_ADDONS.indexOf(a.url) >= 0; }
-    addons = list.filter(function (a) { return !std(a); }).concat(list.filter(std));
+    if (turn !== addonsTurn) return; // mientras tanto se ha cambiado la lista
+    var now = {}; list.forEach(function (a) { if (!a.error) now[a.url] = a.m; });
+    if (quick && JSON.stringify(now) === JSON.stringify(kept)) return;
+    save('manifests', now); use(list);
   });
+  if (!quick || !urls.length || !urls.every(function (u) { return kept[u]; })) return fresh;
+  use(urls.map(function (u) { return made(u, kept[u]); }));
+  return Promise.resolve();
 }
 function supports(a, resource, type, id) {
   if (a.error) return false;
@@ -123,6 +141,7 @@ function quietFocus(e) {
   var was = [], p = e.parentElement; for (; p; p = p.parentElement) was.push([p, p.scrollTop, p.scrollLeft]);
   e.focus(); was.forEach(function (x) { if (x[0].scrollTop !== x[1]) x[0].scrollTop = x[1]; if (x[0].scrollLeft !== x[2]) x[0].scrollLeft = x[2]; });
 }
+if (!keepsScroll) document.documentElement.classList.add('slow'); // tele antigua: efectos más ligeros
 function focus(e) { if (e) { quietFocus(e); reveal(e); } }
 function reveal(e) {
   var row = e.closest('.hrow'), section = e.closest('.section');
@@ -144,8 +163,25 @@ function reveal(e) {
   if (r.top < b.top + m) s.scrollTop -= b.top + m - r.top;
   else if (r.bottom > b.bottom - m) s.scrollTop += r.bottom - b.bottom + m;
 }
+// Atajo para filas y mosaicos, sin medir todo lo que hay en pantalla. undefined: que lo resuelva move().
+function beside(cur, dir) {
+  var p = cur.parentNode, side = dir === 'left' || dir === 'right', to;
+  if (p.classList.contains('hrow') && side) {
+    to = dir === 'right' ? cur.nextElementSibling : cur.previousElementSibling;
+    return to && to.classList.contains('f') ? to : dir === 'right' && !to ? null : undefined;
+  }
+  if (!p.classList.contains('grid')) return undefined;
+  var all = p.children, i = [].indexOf.call(all, cur), cols = 1, n = all.length;
+  while (cols < n && all[cols].offsetTop === all[0].offsetTop) cols++;
+  if (dir === 'right') return i % cols < cols - 1 && all[i + 1] || null;
+  if (dir === 'left') return i % cols ? all[i - 1] : undefined;
+  if (dir === 'up') return i >= cols ? all[i - cols] : undefined;
+  return all[i + cols] || (Math.floor(i / cols) < Math.floor((n - 1) / cols) ? all[n - 1] : null);
+}
 function move(dir) {
-  var l = top_(), cur = document.activeElement, all = [].slice.call(l.el.querySelectorAll('.f'));
+  var l = top_(), cur = document.activeElement, next = l.el.contains(cur) ? beside(cur, dir) : undefined;
+  if (next !== undefined) return focus(next);
+  var all = [].slice.call(l.el.querySelectorAll('.f'));
   if (l.el.classList.contains('detail')) { // la ficha deja el menú a la vista: también se puede llegar a él
     if (cur.closest('#side') && dir === 'right') return focus(l.el.contains(l.left) ? l.left : all[0]);
     all = [].slice.call(document.querySelectorAll('#side .f')).concat(all);
@@ -160,8 +196,9 @@ function move(dir) {
   if (sec && (dir === 'up' || dir === 'down')) { // Inicio: siempre a la fila contigua que tenga títulos
     do { sec = dir === 'up' ? sec.previousElementSibling : sec.nextElementSibling; } while (sec && !sec.querySelector('.f'));
     if (!sec) return;
-    var x = cur.getBoundingClientRect().left;
-    return focus([].slice.call(sec.querySelectorAll('.f')).sort(function (a, b) { return Math.abs(a.getBoundingClientRect().left - x) - Math.abs(b.getBoundingClientRect().left - x); })[0]);
+    var x = cur.getBoundingClientRect().left, near = null, far = Infinity;
+    [].some.call(sec.querySelectorAll('.f'), function (e) { var d = Math.abs(e.getBoundingClientRect().left - x); if (d >= far) return true; far = d; near = e; });
+    return focus(near);
   }
   var r = cur.getBoundingClientRect(), best = null, score = Infinity, horiz = dir === 'left' || dir === 'right';
   all.forEach(function (e) {
@@ -277,22 +314,24 @@ function settle(e, near) {
     focus(cards[0] || content.querySelector('.f'));
   }, 30);
 }
-function card(m) {
+// later: el póster no se pide hasta que haga falta (wakeCard).
+function wakeCard(c) { var i = c.querySelector && c.querySelector('img'); if (i && i.later) { i.src = i.later; i.later = null; } }
+function card(m, later) {
   var e = focusable('div', 'card', null, function () { detail(m); }), p = h('div', 'poster');
   e.meta = m;
   function mark() {
     var on = !load('watched', {})[m.id], near = around(e); setWatched(m, on); toast(on ? 'Marcada como vista' : 'Ya no está marcada como vista', true); settle(e, near);
   }
   // Mantener pulsado: si se está siguiendo, pregunta qué hacer; si no, marca la película como vista.
-  if (m.type === 'movie' || followed(m.id)) e.hold = function () {
+  if (m.type === 'movie' || glance('library').ids[m.id]) e.hold = function () {
     if (!followed(m.id)) { if (m.type === 'movie') mark(); return; }
     var near = around(e);
     pane(m.name, [{ label: 'Quitar de ' + (m.type === 'movie' ? 'Películas siguiendo' : 'Series siguiendo'), run: function () { forget(m.id); toast('Quitado de Siguiendo', true); settle(e, near); } }]
       .concat(m.type === 'movie' ? [{ label: load('watched', {})[m.id] ? 'Quitar la marca de vista' : 'Marcar como vista', run: mark }] : [], [{ label: 'Cancelar', run: function () {} }]));
   };
   add(p, h('div', 'noimg', m.name));
-  if (m.poster) { var i = h('img'); i.loading = 'lazy'; i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = m.poster; add(p, i); }
-  if (load('watched', {})[m.id]) { add(p, h('div', 'tick', '✓ Vista')); e.classList.add('watched'); }
+  if (m.poster) { var i = h('img'); i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; if (later) i.later = m.poster; else i.src = m.poster; add(p, i); }
+  if (glance('watched').v[m.id]) { add(p, h('div', 'tick', '✓ Vista')); e.classList.add('watched'); }
   if (m.imdbRating) add(p, h('div', 'rate', '★ ' + m.imdbRating));
   if (m.t && m.d) { var b = h('div'); b.style.width = Math.min(100, m.t / m.d * 100) + '%'; add(p, add(h('div', 'prog'), b)); }
   add(e, p, h('div', 'name', m.name), m.ep && h('div', 'sub', m.ep));
@@ -334,10 +373,13 @@ function grid(scroll, fetchPage, paged, empty) {
       near(); // si la ventana es alta y aún queda hueco, pide más sin esperar a que se baje
     }).catch(function () {
       if (my !== request) return;
-      busy = false; done = !count; msg.textContent = count ? '' : 'No se ha podido cargar. Comprueba la conexión y vuelve a entrar.';
+      busy = false; done = !count; msg.textContent = count ? '' : 'No se ha podido cargar. Comprueba la conexión.';
+      if (count) setTimeout(near, 4000); // a mitad de lista: se reintenta solo
+      else add(scroll, focusable('div', 'btn retry', 'Reintentar', function () { var b = document.activeElement; grid(scroll, fetchPage, paged, empty); if (!document.contains(b)) focus(content.querySelector('.f')); }));
     });
   }
-  function near() { if (scroll.scrollTop + scroll.clientHeight * 2 > scroll.scrollHeight) more(); }
+  // Los pósters pueden tardar más de un segundo: se piden varias pantallas antes, y más en cuanto se empieza a bajar.
+  function near() { if (my === request && scroll.scrollTop + scroll.clientHeight * (scroll.scrollTop ? 6 : 3) > scroll.scrollHeight) more(); }
   scroll.onscroll = near;
   more();
 }
@@ -427,27 +469,39 @@ var views = {
     }
     // Espera un poco para no cargar fondos mientras se pasa deprisa.
     onPreview = function (m) { clearTimeout(timer); if (m !== shown) timer = setTimeout(function () { if (my === request) preview(m); }, shown ? 220 : 0); };
+    // En cada fila se piden los pósters que se ven y unos pocos más, y solo cuando la fila está cerca.
+    function fillRow(s) {
+      if (!s.near) return; var c = s.row.children, w = c[0] && c[0].offsetWidth * 1.12, upTo = w ? (s.row.scrollLeft + s.row.clientWidth) / w + 6 : 0;
+      for (var i = s.lit || 0; i < c.length && i < upTo; i++) wakeCard(c[i]); s.lit = i;
+    }
+    var eye = window.IntersectionObserver && new IntersectionObserver(function (l) {
+      l.forEach(function (x) { if (x.isIntersecting || x.intersectionRatio > 0) { eye.unobserve(x.target); x.target.near = true; fillRow(x.target); } });
+    }, { root: rows, rootMargin: '130% 0px' });
     function section(title) { var s = h('div', 'section'), r = h('div', 'hrow'); s.row = r; return add(rows, add(s, h('h2', '', title), r)) && s; }
     function begin() { // primera tarjeta disponible
       if (!ready) return; // se empieza siempre por la primera fila
       var a = document.activeElement;
-      var c = rows.querySelector('.card'); if (!shown && c) preview(c.meta);
+      var c = [].filter.call(rows.querySelectorAll('.card'), function (e) { return e.meta; })[0]; if (!shown && c) preview(c.meta);
       if (layers.length === 1 && (a === document.body || a.dataset.view === 'home')) focus(rows.querySelector('.card'));
     }
     function remote(x, title) {
-      var s = section(title); add(s.row, h('div', 'msg', 'Cargando…'));
+      var s = section(title); s.near = !eye; s.row.onscroll = function () { fillRow(s); }; if (eye) eye.observe(s);
+      (function get() {
+      clear(s.row); s.lit = 0; add(s.row, h('div', 'msg', 'Cargando…'));
       ask(x.a, 'catalog', x.c.type, x.c.id).then(function (r) {
-        if (my !== request) return;
+        if (my !== request) return; var lost = document.activeElement === document.body && shown;
         if (x === pm) ready = true;
         clear(s.row);
-        (r.metas || []).slice(0, 30).forEach(function (m) { add(s.row, card(m)); });
+        (r.metas || []).slice(0, 30).forEach(function (m) { add(s.row, card(m, true)); }); s.lit = 0; fillRow(s);
         if (!s.row.children.length) { rows.removeChild(s); return begin(); }
         add(s.row, focusable('div', 'card all', 'Ver todo', function () {
           state = { type: x.c.type, cat: catalogs(x.c.type).filter(browsable).findIndex(function (y) { return y.c === x.c; }), genre: null };
           show('discover', true);
         }));
+        if (lost && layers.length === 1) focus(s.row.querySelector('.f')); // se venía de «Reintentar»
         begin();
-      }).catch(function () { if (my === request) { if (x === pm) ready = true; clear(s.row); add(s.row, h('div', 'msg', 'No se ha podido cargar esta fila.')); begin(); } });
+      }).catch(function () { if (my === request) { if (x === pm) ready = true; clear(s.row); add(s.row, focusable('div', 'card all retry', 'Reintentar', get), h('div', 'msg', navigator.onLine === false ? 'No hay conexión a internet.' : 'No se ha podido cargar esta fila.')); begin(); } });
+      })();
     }
     var open = catalogs().filter(function (x) { return !extras(x.c).some(function (e) { return e.isRequired; }); });
     function popular(type) {
@@ -472,6 +526,12 @@ var views = {
     open.filter(function (x) { return x !== pm && x !== ps; }).filter(function (x) {
       var k = x.c.type + catName(x.c).toLowerCase(); if (names[k] || /^populares$/i.test(catName(x.c))) return false; return (names[k] = true);
     }).slice(0, 8).forEach(function (x) { remote(x, catName(x.c) + ' · ' + (TYPES[x.c.type] || x.c.type)); });
+    if (!open.length) {
+      var down = addons.some(function (a) { return a.error; }), none = section(down ? 'Sin conexión' : 'No hay catálogos');
+      add(none.row, down && focusable('div', 'card all retry', 'Reintentar', function () { loadAddons().then(function () { if (my === request) show('home', true); }); }),
+        h('div', 'msg', down ? 'No se ha podido conectar con tus addons. Comprueba la conexión a internet.' : 'Ningún addon ofrece catálogos. Añade uno en Ajustes.'));
+      ready = true;
+    }
     begin();
   },
   discover: function () {
@@ -1001,16 +1061,19 @@ function detail(m) {
     add(info, people); add(el, add(page, add(hero, art, info), eps, more));
     if (!ready) ghosts(people);
     if (ready && !same) { cast(people, x, m.id); related(more, x, m); }
-    if (series && ready) episodes(eps, x, full);
+    if (series && ready) { if ((x.videos || []).length) episodes(eps, x, full); else add(eps, h('div', 'msg', 'No se han podido cargar los episodios.'), focusable('div', 'btn retry', 'Reintentar', get)); }
     var all = el.querySelectorAll('.f');
     if (top_().el === el) { if (!document.activeElement.closest('#side')) focus(all[Math.max(0, had)]); }
     else layers.forEach(function (l) { if (l.el === el) l.last = all[0]; });
   }
-  draw(m, false);
-  details(m).then(function (x) {
-    if (m.type === 'series' && followed(m.id) && x.videos) { keepEpisodes(m.id, x); catchUp(); }
-    if (!closed) draw(x, true);
-  });
+  function get() {
+    draw(m, false);
+    details(m).then(function (x) {
+      if (m.type === 'series' && followed(m.id) && x.videos) { keepEpisodes(m.id, x); catchUp(); }
+      if (!closed) draw(x, true);
+    });
+  }
+  get();
 }
 /* Reparto: fotos del addon si las trae; si no, de Wikidata, buscando por el identificador exacto de IMDb. */
 var castCache = {};
@@ -1234,7 +1297,7 @@ function needAddon(type, id, title, meta, ep) {
 function streams(type, id, title, meta, ep) {
   var src = addons.filter(function (a) { return supports(a, 'stream', type, id); }), closed = false, pending = src.length, torrents = 0;
   if (!src.length) return needAddon(type, id, title, meta, ep);
-  var found = src.map(function () { return []; }), failed = [], only = null, every = false, lang = 'es'; // siempre se empieza por español
+  var found = src.map(function () { return []; }), failed = [], only = null, every = false, rdNote = null, lang = 'es'; // siempre se empieza por español
   var el = h('div', 'pane wide'), bar = h('div', 'filters'), info = h('div', 'msg'), list = h('div', 'list');
   add(el, h('h2', '', 'Elige un enlace'), bar, list);
   push(el, function () { closed = true; }); document.activeElement.blur();
@@ -1266,6 +1329,9 @@ function streams(type, id, title, meta, ep) {
     var notes = [], rest = all.filter(function (d) { return !only || d.addon === only; }).length;
     if (!pending && !shown.length && hid) add(list, focusable('div', 'btn', hid > 1 ? 'Ver los ' + hid + ' enlaces ocultos' : 'Ver el enlace oculto', function () { every = true; draw(2); }));
     if (!pending && !shown.length && lang && rest) add(list, focusable('div', 'btn', 'Ver los ' + rest + ' enlaces con cualquier audio', function () { lang = null; draw(1); }));
+    if (!pending && !shown.length && failed.length) add(list, focusable('div', 'btn', 'Reintentar', function () { pop(); streams(type, id, title, meta, ep); }));
+    if (!pending && !raw.length && rdNote == null) { rdNote = ''; rdAccount().then(function (t) { rdNote = t; if (t && !closed) draw(); }); }
+    if (rdNote) notes.push(rdNote);
     if (pending) notes.push('Buscando enlaces…');
     else if (!shown.length) notes.push(hid ? 'Los enlaces que hay tienen calidades que has ocultado en Ajustes.' : rest && lang ? 'Ningún enlace indica audio en ' + LANGS[lang][0].toLowerCase() + '. Puede que alguno lo tenga sin indicarlo.' : raw.length ? 'Ningún enlace coincide con los filtros.' : torrents ? 'Solo hay torrents directos, que Guimar no reproduce. Configura Real-Debrid en la página del addon y añade ese enlace.' : 'No hay enlaces para este título.');
     if (failed.length) notes.push('Sin respuesta: ' + failed.join(', ') + '.');
@@ -1331,6 +1397,21 @@ function parseSubs(text) {
     var t = lines[i].split('-->');
     return { a: sec(t[0]), b: sec(t[1].trim().split(/\s/)[0]), text: lines.slice(i + 1).join('\n').replace(/<[^>]*>|\{\\[^}]*\}/g, '') };
   }).filter(Boolean);
+}
+// De qué versión sale un vídeo o un subtítulo, por su nombre: si coinciden, los tiempos suelen encajar.
+var ORIGINS = [['cam', 'Grabado en cine', /\b(hd ?cam|cam ?rip|hd ?ts|telesync|hd ?tc|telecine|hdcam)\b/i], ['web', 'WEB', /\bweb ?(dl|rip)?\b/i], ['bluray', 'BluRay', /blu ?ray|\b(bd|br) ?(rip|remux)\b|\bbd\d*\b|\bremux\b/i], ['tv', 'TV', /\b(hdtv|dsr|pdtv|tv ?rip)\w*\b/i], ['dvd', 'DVD', /\bdvd/i], ['web', 'WEB', /\b(amzn|nf|dsnp|hmax|atvp|uhd web)\b/i]];
+function originOf(text) { var t = String(text || '').replace(/[._\-\[\]()]+/g, ' '); return { t: ' ' + t.toLowerCase() + ' ', o: ORIGINS.filter(function (x) { return x[2].test(t); })[0], ext: /\b(extended|extendida|unrated|director'?s cut|final cut)\b/i.test(t), res: (/(2160|1080|720|480)p/i.exec(t) || [])[0] }; }
+function matchSub(x, file) { // puntos y explicación de lo que encaja un subtítulo con el archivo
+  var name = [x.movieReleaseName, x.subtitleFileName, x.releaseFormat].filter(Boolean).join(' '), s = originOf(name), f = originOf(file), p = 0;
+  // El grupo va pegado a un guion al final («-SPARKS») o entre corchetes; «HDR» o el nombre del episodio no cuentan.
+  var g = /(?:-|-\[|\[)([a-z0-9]+(?:\.[a-z]{2})?)\]?\s*$/i.exec(String(x.movieReleaseName || x.subtitleFileName || '').replace(/(\.(es|spa|eng?|lat))?\.srt$/i, '').trim());
+  var group = g && !/^(hdr\d*|sdr|dv|hevc|[hx]26[45]|aac|ac3|dts|atmos|dl|rip|web|hd|s\d+e\d+|\d+p?)$/i.test(g[1]) ? g[1].replace(/\./g, ' ') : '';
+  var twin = group.length > 2 && !/^(latino|espa|spanish|castell|\d+p?$)/i.test(group) && f.t.indexOf(' ' + group.toLowerCase() + ' ') >= 0, same = s.o && f.o && s.o[0] === f.o[0];
+  if (twin) p += 40; if (same) p += 20; else if (s.o && f.o) p -= s.o[0] === 'cam' || f.o[0] === 'cam' ? 40 : 10;
+  if (s.ext !== f.ext) p -= 25; if (s.res && s.res === f.res) p += 3;
+  if (x.fpsMilli === 25000 && f.o && /web|bluray/.test(f.o[0])) p -= 8; // versión de televisión: se va descuadrando
+  var fits = s.ext === f.ext && (twin ? '✓ Misma versión' : same ? '✓ Mismo origen' : '');
+  return { p: p, note: [fits, s.o && s.o[1], s.ext && 'Extendida', /espa[nñ]a|castellano|castilian|european/i.test(name) && 'Castellano', /^(latino|espa|spanish|castell)/i.test(group) ? '' : group].filter(Boolean).join(' · ') };
 }
 function nextOf(meta, id) { // siguiente episodio ya estrenado, sin contar especiales
   function n(v) { return v.episode || v.number || 0; }
@@ -1435,7 +1516,13 @@ function play(s, type, id, title, meta, ep, addon) {
     fillBar.style.width = x; knob.style.left = x; bubble.style.left = x; bubble.textContent = clock(t); bar.classList.toggle('moving', want != null);
     if (isFinite(d)) time.textContent = clock(d - t);
   }
+  // Avisos que no deben borrarse al empezar a sonar. fake: el addon ha mandado un vídeo corto de aviso en vez de la película.
+  var fake = false, sticky = '', stall;
+  function say(text) { clearTimeout(stall); status.textContent = sticky || text; }
+  function warn(text) { sticky = text; say(''); wake(); rdAccount().then(function (t) { if (t && !closed) { sticky = t; say(''); wake(); } }); }
+  function slowly() { clearTimeout(stall); stall = setTimeout(function () { if (!closed) say('El vídeo no termina de cargar. Puedes esperar o probar «Otro enlace».'); }, 20000); }
   function remember() {
+    if (fake) return;
     if (!ended && (!ready || !v.duration)) return;
     var p = load('progress', {}), t = Math.floor(v.currentTime), done = ended || t >= v.duration * 0.95, keep = t > 10 && !done, now = (meta && followed(meta.id)) || {};
     delete p[id]; if (keep) p[id] = t;
@@ -1451,7 +1538,7 @@ function play(s, type, id, title, meta, ep, addon) {
   function ctl(cls, ic, label, run) { var b = focusable('div', 'ctl ' + cls, null, run); add(b, icon(ic), label && h('span', '', label)); return b; }
   function subtitles(x) {
     chosen = x; cues = []; shift = 0; drawSubs(); if (!x) return;
-    fetch(x.url).then(function (r) { if (!r.ok) throw new Error('subs'); return r.text(); }).then(function (t) { if (chosen === x) cues = parseSubs(t); }).catch(function () { chosen = null; toast('No se han podido cargar esos subtítulos'); });
+    request_(x.url, {}, 20000).then(function (r) { if (!r.ok) throw new Error('subs'); if (chosen === x) cues = parseSubs(r.text); }).catch(function () { if (chosen !== x) return; chosen = null; toast('No se han podido cargar esos subtítulos'); });
   }
   // Los subtítulos se pintan aquí; shift son los segundos que se adelantan (o se retrasan, en negativo).
   var shift = 0, line = h('span'), styling = false; add(subs, line);
@@ -1500,7 +1587,7 @@ function play(s, type, id, title, meta, ep, addon) {
   }
   function trackKey(tr) { return (meta ? meta.id : id) + '|' + [].map.call(tr, function (t) { return t.language; }).join(); }
   function mainSub(x) { return ['es', 'mx', 'gb'].indexOf(x.l.flag) >= 0; }
-  function subRow(x) { return { label: x.label, flag: x.l.flag, code: x.l.code, sel: x === chosen, run: function () { subtitles(x); } }; }
+  function subRow(x) { return { label: x.label, note: x.note, flag: x.l.flag, code: x.l.code, sel: x === chosen, run: function () { subtitles(x); } }; }
   function others() { var seen = {}; return subList.filter(function (x) { return !mainSub(x) && !seen[x.l.name] && (seen[x.l.name] = true); }); }
   function otherSubs() {
     pane('Otros idiomas', others().map(function (o) {
@@ -1553,7 +1640,7 @@ function play(s, type, id, title, meta, ep, addon) {
   function hidden() { if (document.hidden) remember(); }
   document.addEventListener('keyup', released); document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', remember);
   push(el, function () {
-    closed = true; awake(); clearTimeout(hideTimer); clearTimeout(wantTimer); document.removeEventListener('keyup', released); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', remember);
+    closed = true; awake(); clearTimeout(stall); clearTimeout(hideTimer); clearTimeout(wantTimer); document.removeEventListener('keyup', released); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', remember);
     if (want != null) v.currentTime = want;
     remember(); v.pause(); v.removeAttribute('src'); v.load();
   });
@@ -1585,14 +1672,16 @@ function play(s, type, id, title, meta, ep, addon) {
   v.onclick = function () { toggle(); wake(); };
   function state() { pp.replaceChild(icon(v.paused ? 'play' : 'pause'), pp.firstChild); wake(); }
   v.onplay = state; v.onpause = function () { state(); if (!closed) remember(); };
-  v.onwaiting = function () { status.textContent = 'Cargando…'; };
+  v.onwaiting = function () { say('Cargando…'); slowly(); };
   function resume() { // algunos aparatos ignoran el primer salto: se comprueba y se repite
     if (ready) return;
     if (Math.abs(v.currentTime - startAt) < 8) { ready = true; toast('Continúas en ' + clock(startAt)); }
     else if (tries++ < 6) v.currentTime = startAt;
   }
-  v.onplaying = v.oncanplay = function () { status.textContent = ''; resume(); };
+  v.onplaying = v.oncanplay = function () { say(''); resume(); };
   v.onloadedmetadata = function () {
+    var big = /([\d.,]+) ([GM])/.exec(describe(s, '').size || '');
+    if (v.duration < 150 && big && parseFloat(big[1].replace(',', '.')) * (big[2] === 'G' ? 1024 : 1) > 200) { fake = true; warn('El addon ha enviado un aviso en lugar del vídeo. Prueba con «Otro enlace».'); }
     if (startAt >= v.duration) { startAt = 0; ready = true; }
     if (!ready) v.currentTime = startAt;
     // Si el vídeo trae varias pistas de audio, se elige la española.
@@ -1601,20 +1690,26 @@ function play(s, type, id, title, meta, ep, addon) {
     if (es >= 0 && !tr[es].enabled) for (var j = 0; j < tr.length; j++) tr[j].enabled = j === es;
     paint();
   };
-  v.onerror = function () { if (!closed) { status.textContent = 'Este dispositivo no puede reproducir el enlace. Pulsa «Otro enlace».'; wake(); } };
-  v.onended = function () { if (next) goNext(); else { ended = true; leave(); } };
+  v.onerror = function () { if (!closed) warn(navigator.onLine === false ? 'No hay conexión a internet.' : v.error && v.error.code === 2 ? 'Se ha cortado la conexión con el vídeo. Pulsa «Otro enlace» o vuelve a entrar.' : 'Este dispositivo no puede reproducir el enlace. Pulsa «Otro enlace».'); };
+  v.onended = function () { if (fake) return; if (next) goNext(); else { ended = true; leave(); } };
   v.ontimeupdate = function () {
     var t = v.currentTime; resume(); paint();
     drawSubs();
     nextBox.classList.toggle('hide', !(next && v.duration > 300 && v.duration - t < 40));
     if (Math.abs(t - lastSave) > 5) { lastSave = t; remember(); }
   };
-  dress(); v.src = s.url; start(); focus(pp); wake();
+  dress(); v.src = s.url; slowly(); start(); focus(pp); wake();
   function addSubs(list) {
     var first = ['es', 'mx', 'gb'];
-    (list || []).forEach(function (x) { if (x.url) { var l = subLang(x.lang); counts[l.name] = (counts[l.name] || 0) + 1; subList.push({ url: x.url, l: l, n: counts[l.name], label: l.name + ' ' + counts[l.name] }); } });
+    var file = [s.name, s.title || s.description, (s.behaviorHints || {}).filename].filter(Boolean).join(' ');
+    (list || []).forEach(function (x) {
+      if (!x.url) return; var l = subLang(x.lang), fit = matchSub(x, file);
+      if (l.flag === 'es' && /latino|latam|latin ?am|[._ -]es[._-](419|mx|la)\b/i.test([x.movieReleaseName, x.subtitleFileName, x.releaseGroup].join(' '))) l = subLang('es-419');
+      subList.push({ url: x.url, l: l, p: fit.p, note: fit.note, at: subList.length });
+    });
     function rank(x) { var i = first.indexOf(x.l.flag); return i < 0 ? 3 : i; }
-    subList.sort(function (p, q) { return rank(p) - rank(q) || p.l.name.localeCompare(q.l.name, 'es') || p.n - q.n; });
+    subList.sort(function (p, q) { return rank(p) - rank(q) || p.l.name.localeCompare(q.l.name, 'es') || q.p - p.p || p.at - q.at; });
+    counts = {}; subList.forEach(function (x) { counts[x.l.name] = (counts[x.l.name] || 0) + 1; x.label = x.l.name + ' ' + counts[x.l.name]; });
   }
   addSubs(s.subtitles);
   addons.filter(function (a) { return supports(a, 'subtitles', type, id); }).forEach(function (a) { ask(a, 'subtitles', type, id).then(function (r) { addSubs(r.subtitles); }).catch(function () {}); });
@@ -1634,6 +1729,12 @@ function rd(path, method, form) {
     if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; e.code = (j || {}).error_code; throw e; }
     return j;
   });
+}
+// Si algo falla, se mira si la causa es la cuenta: caducada o con la clave cambiada. '' si todo está bien o no se sabe.
+function rdAccount() {
+  if (!rdKey()) return Promise.resolve('');
+  return rd('user').then(function (u) { return u && u.type !== 'premium' && !(u.premium > 0) ? 'Tu cuenta de Real-Debrid ha caducado: renuévala para volver a ver los enlaces.' : ''; })
+    .catch(function (e) { return e.status === 401 || e.status === 403 ? 'Real-Debrid no acepta tu clave. Vuelve a configurar tus addons con la clave nueva.' : ''; });
 }
 function hashOf(s) { var m = /(?:^|[\/=|])([0-9a-f]{40})(?=[\/?&|]|$)/i.exec(decodeURIComponent(s.url)); return m ? m[1].toLowerCase() : ''; }
 function epTest(ep) {
@@ -1755,6 +1856,12 @@ function notice(head, text) {
   add(document.getElementById('notices'), n); setTimeout(function () { n.parentNode.removeChild(n); }, 10000);
 }
 
+// Al volver internet, si Inicio se había quedado a medias, se carga solo.
+window.addEventListener('online', function () {
+  if (!content.querySelector('.rows .retry')) return;
+  loadAddons().then(function () { if (layers.length === 1 && content.querySelector('.rows .retry')) show('home', true); });
+});
+
 /* ---------- Arranque ---------- */
 // El logo palpita hasta que Inicio tiene algo que enseñar. Los paquetes antiguos de la tele no lo traen en la página.
 var splash = document.getElementById('splash');
@@ -1768,7 +1875,7 @@ document.addEventListener('keydown', function (ev) { // mientras carga, solo val
   if (ev.keyCode === 461 && window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
 }, true);
 setTimeout(endSplash, 20000); // pase lo que pase, no se queda puesto
-loadAddons().then(function () {
+loadAddons(true).then(function () {
   show('home', true); checkDownloads();
   var since = Date.now(), wait = setInterval(function () {
     if (content.querySelector('.card') || Date.now() - since > 4000) { clearInterval(wait); endSplash(); }
