@@ -197,6 +197,11 @@ function menu() {
 document.addEventListener('focusin', menu);
 function top_() { return layers[layers.length - 1]; }
 function push(el, onClose) { top_().last = document.activeElement; var t = document.getElementById('toast'); t.parentNode.insertBefore(el, t); layers.push({ el: el, onClose: onClose }); menu(); }
+// Una ficha abierta desde otra (saga, parecidos) no deja rastro: Atrás vuelve a la pantalla de la que se partió.
+function leaveDetail() {
+  while (layers.length > 2 && layers[layers.length - 2].el.classList.contains('detail')) { var l = layers.splice(-2, 1)[0]; if (l.onClose) l.onClose(); l.el.parentNode.removeChild(l.el); }
+  pop();
+}
 function pop() {
   if (layers.length < 2) return;
   var l = layers.pop(); if (l.onClose) l.onClose();
@@ -325,7 +330,7 @@ document.addEventListener('keydown', function (ev) {
   else if (k === 13) { ev.preventDefault(); if (a && a.hold) press(a); else if (a && a.click && a.classList.contains('f')) a.click(); }
   else if (k === 27 || k === 8 || k === 461) {
     ev.preventDefault();
-    if (layers.length > 1) pop();
+    if (top_().el.classList.contains('detail')) leaveDetail(); else if (layers.length > 1) pop();
     else if (a && a.closest('.setbody')) focus(content.querySelector('.sec.on')); // en Ajustes, primero vuelve a las secciones
     else if (!a || !a.closest('#side')) { l.left = a; focus(document.querySelector('.nav.on')); }
     else exitApp();
@@ -1374,7 +1379,7 @@ function detail(m) {
         if (!series) return streams(m.type, (x.behaviorHints && x.behaviorHints.defaultVideoId) || m.id, x.name, full);
         var first = eps.querySelector('.ep.current') || eps.querySelector('.ep'); if (first) focus(first); else toast(ready ? 'No hay episodios disponibles' : 'Aún se está cargando la ficha');
       }), yt && focusable('div', 'btn', 'Tráiler', function () { trailer(yt, x.name); }), fav, !series && focusable('div', 'btn', seen ? '✓ Vista' : 'Marcar como vista', function () { setWatched(m, !seen); draw(now[0], now[1]); focus([].filter.call(el.querySelectorAll('.acts .btn'), function (b) { return /vista$/i.test(b.textContent); })[0]); }),
-        !resume && series && focusable('div', 'btn', 'Volver', pop)));
+        !resume && series && focusable('div', 'btn', 'Volver', leaveDetail)));
     var people = same ? kept.people : h('div', 'people'), more = same ? kept.more : h('div', 'more'); kept.people = people; kept.more = more;
     add(info, people); add(el, add(page, add(hero, art, info), eps, more));
     if (!ready) ghosts(people);
