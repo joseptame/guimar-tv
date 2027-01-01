@@ -146,7 +146,11 @@ function reveal(e) {
 }
 function move(dir) {
   var l = top_(), cur = document.activeElement, all = [].slice.call(l.el.querySelectorAll('.f'));
-  if (all.indexOf(cur) < 0) return focus(all[0]);
+  if (l.el.classList.contains('detail')) { // la ficha deja el menú a la vista: también se puede llegar a él
+    if (cur.closest('#side') && dir === 'right') return focus(l.el.contains(l.left) ? l.left : all[0]);
+    all = [].slice.call(document.querySelectorAll('#side .f')).concat(all);
+  }
+  if (all.indexOf(cur) < 0) return focus(l.el.querySelector('.f'));
   if (dir === 'up' || dir === 'down') { // en vertical no se entra ni se sale del menú lateral
     var inSide = !!cur.closest('#side');
     all = all.filter(function (e) { return !!e.closest('#side') === inSide; });
@@ -171,6 +175,7 @@ function move(dir) {
     var v = Math.max(0, d) + gap * 4 + off * 0.3;
     if (v < score) { score = v; best = e; }
   });
+  if (best && best.closest('#side') && !cur.closest('#side')) { l.left = cur; if (l.el !== mainLayer) best = document.querySelector('.nav.on') || best; }
   if (best) focus(best);
 }
 var ARROWS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
@@ -642,9 +647,9 @@ function pickTrailer(videos, original) {
 function spanish(x, m) { // devuelve la ficha con lo que TMDB tenga en español; si falla, la original
   if (!tmdbKey() || (m.type !== 'movie' && m.type !== 'series')) return Promise.resolve(x);
   var kind = m.type === 'movie' ? 'movie' : 'tv', imdb = x.imdb_id || m.id, own = /^tmdb:(\d+)/.exec(m.id), k = kind + m.id;
-  tmdbCache[k] = tmdbCache[k] || Promise.resolve(own ? own[1] : x.moviedb_id || (/^tt\d+$/.test(imdb) ? tmdb('find/' + imdb, { external_source: 'imdb_id' }).then(function (r) { return (r[kind + '_results'][0] || {}).id; }) : null))
+  tmdbCache[k] = tmdbCache[k] || Promise.resolve(own ? own[1] : x.moviedb_id || (kind === 'movie' && /^tt\d+$/.test(imdb) ? imdb : /^tt\d+$/.test(imdb) ? tmdb('find/' + imdb, { external_source: 'imdb_id' }).then(function (r) { return (r[kind + '_results'][0] || {}).id; }) : null))
     .then(function (id) {
-      if (!/^\d+$/.test(id)) throw new Error('sin id');
+      if (!/^(tt)?\d+$/.test(id)) throw new Error('sin id');
       return tmdb(kind + '/' + id, { language: 'es-ES', append_to_response: 'videos,credits,recommendations,similar,watch/providers', include_video_language: 'es,en,ja,ko,fr,it,de,null' });
     });
   return tmdbCache[k].then(function (t) {
@@ -743,20 +748,52 @@ function related(box, x, m) {
 
 /* ---------- Ficha ---------- */
 function heading(text) { return add(h('div', 'heading'), h('h2', '', text), h('div', 'rule')); }
+// Datos de una ficha: el addon y TMDB se piden a la vez, y se guardan media hora.
+var metaCache = {};
+function details(m) {
+  var k = m.type + m.id, c = metaCache[k];
+  if (c && c.from === addons && Date.now() - c.at < 18e5) return c.data;
+  var sources = addons.filter(function (a) { return supports(a, 'meta', m.type, m.id); });
+  spanish(m, m); // se va adelantando: queda en tmdbCache
+  var data = (function next(i) {
+    if (!sources[i]) { delete metaCache[k]; return Promise.resolve(m); }
+    return ask(sources[i], 'meta', m.type, m.id).then(function (r) { if (!r.meta) throw new Error('meta'); return r.meta; }).catch(function () { return next(i + 1); });
+  })(0).then(function (x) { return spanish(x, m); });
+  metaCache[k] = { from: addons, at: Date.now(), data: data };
+  return data;
+}
+// Si la selección se queda quieta en un póster, su ficha se va cargando.
+var warmTimer;
+document.addEventListener('focusin', function (ev) {
+  clearTimeout(warmTimer); var m = ev.target.meta;
+  if (m && (m.type === 'movie' || m.type === 'series') && !splash) warmTimer = setTimeout(function () { details(m); }, 450);
+});
 function detail(m) {
-  var el = h('div', 'layer detail'), closed = false, full = m, stamp, now = [m, false];
+  var el = h('div', 'layer detail'), closed = false, full = m, stamp, now = [m, false], kept = {}, last = null;
+  // Las imágenes se conservan al volver a dibujar: crearlas de nuevo es lo que hacía parpadear la ficha.
+  function image(slot, cls, src) {
+    var old = kept[slot]; if (!src || (old && old.from === src)) return old;
+    var i = h('img', cls); i.alt = ''; i.from = src; i.onerror = function () { i.style.display = 'none'; };
+    i.onload = function () {
+      i.classList.add('in');
+      if (old && kept[slot] === old) { kept[slot] = i; if (old.parentNode) old.parentNode.replaceChild(i, old); }
+    };
+    i.src = src; if (old && old.style.display !== 'none') return old; // la nueva entra cuando esté cargada
+    return (kept[slot] = i);
+  }
   function state() { var w = load('watched', {}); return JSON.stringify([followed(m.id), Object.keys(w).filter(function (k) { return k.split(':')[0] === m.id; })]); }
   push(el, function () { closed = true; });
   // Al volver del reproductor, la ficha muestra por dónde vas ahora.
   top_().refresh = function () { if (state() !== stamp) draw(now[0], now[1]); };
   function draw(x, ready) {
-    now = [x, ready]; stamp = state();
+    var fresh = ready && !now[1], same = ready && last === x; now = [x, ready]; stamp = state(); last = ready ? x : null;
+    el.classList.toggle('wait', !ready); el.classList.toggle('fresh', fresh);
     var page = h('div', 'page'), hero = h('div', 'hero'), info = h('div', 'info'), chips = h('div', 'chips'), meta = h('div', 'meta');
     var had = [].indexOf.call(el.querySelectorAll('.f'), top_().el === el ? document.activeElement : null);
     clear(el);
-    if (x.background) { var b = h('img', 'back'); b.alt = ''; b.onerror = function () { b.style.display = 'none'; }; b.src = x.background; add(page, b, h('div', 'shade')); }
-    var art = h('div', 'art'), poster = x.esPoster || m.poster || x.poster;
-    if (poster) { var p = h('img'); p.alt = ''; p.onerror = function () { p.style.display = 'none'; }; p.src = poster; add(art, p); }
+    add(page, image('back', 'back', x.background), h('div', 'shade'));
+    var art = h('div', 'art'), poster = (!/metahub\.space/.test(m.poster || 'metahub.space') && m.poster) || x.esPoster || m.poster || x.poster; // solo se cambian los de Cinemeta, en inglés
+    add(art, image('poster', '', poster));
     (x.genres || x.genre || []).slice(0, 4).forEach(function (g) { add(chips, h('span', '', GENRES[g] || g)); });
     if (x.imdbRating) add(meta, h('b', '', '★ ' + x.imdbRating));
     [x.releaseInfo || x.year, x.runtime].filter(Boolean).forEach(function (t) { add(meta, h('span', '', t)); });
@@ -775,7 +812,7 @@ function detail(m) {
       autoplay(m.type, rec.video, x.name + (rec.ep ? ' · ' + rec.ep : ''), full, rec.ep, rec.src);
     }
     add(info, h('div', 'kind', series ? 'Serie' : 'Película'), h('h1', '', x.name), chips, meta,
-      h('div', 'desc', x.description || (ready ? 'Sin sinopsis.' : 'Cargando…')),
+      h('div', 'desc', x.description || (ready ? 'Sin sinopsis.' : '')),
       add(h('div', 'acts'), resume && focusable('div', 'btn main', '▶  ' + (rec.t ? 'Continuar' : 'Ver') + (rec.ep ? ' ' + rec.ep : '') + (rec.t ? ' (' + clock(rec.t) + ')' : ''), function () { go(false); }),
         resume && rec.t && focusable('div', 'btn', 'Desde el inicio', function () { go(true); }),
         focusable('div', resume ? 'btn' : 'btn main', series ? (resume ? 'Episodios' : 'Ver episodios') : resume ? 'Elegir enlace' : '▶  Reproducir', function () {
@@ -783,25 +820,23 @@ function detail(m) {
         var first = eps.querySelector('.ep.current') || eps.querySelector('.ep'); if (first) focus(first); else toast(ready ? 'No hay episodios disponibles' : 'Aún se está cargando la ficha');
       }), yt && focusable('div', 'btn', 'Tráiler', function () { trailer(yt, x.name); }), fav, !series && focusable('div', 'btn', seen ? '✓ Vista' : 'Marcar como vista', function () { setWatched(m, !seen); draw(now[0], now[1]); focus([].filter.call(el.querySelectorAll('.acts .btn'), function (b) { return /vista$/i.test(b.textContent); })[0]); }),
         !resume && series && focusable('div', 'btn', 'Volver', pop)));
-    var people = h('div', 'people'); add(info, people);
-    if (ready) cast(people, x, m.id);
-    var more = h('div', 'more'); add(el, add(page, add(hero, art, info), eps, more));
-    if (ready) related(more, x, m);
+    var people = same ? kept.people : h('div', 'people'), more = same ? kept.more : h('div', 'more'); kept.people = people; kept.more = more;
+    add(info, people); add(el, add(page, add(hero, art, info), eps, more));
+    if (!ready) ghosts(people);
+    if (ready && !same) { cast(people, x, m.id); related(more, x, m); }
     if (series && ready) episodes(eps, x, full);
     var all = el.querySelectorAll('.f');
-    if (top_().el === el) focus(all[Math.max(0, had)]);
+    if (top_().el === el) { if (!document.activeElement.closest('#side')) focus(all[Math.max(0, had)]); }
     else layers.forEach(function (l) { if (l.el === el) l.last = all[0]; });
   }
   draw(m, false);
-  var sources = addons.filter(function (a) { return supports(a, 'meta', m.type, m.id); });
-  (function next(i) {
-    if (closed) return;
-    if (!sources[i]) return spanish(m, m).then(function (x) { if (!closed) draw(x, true); });
-    ask(sources[i], 'meta', m.type, m.id).then(function (r) { if (!r.meta) throw new Error('meta'); if (!closed) return spanish(r.meta, m).then(function (x) { if (!closed) draw(x, true); }); }).catch(function () { next(i + 1); });
-  })(0);
+  details(m).then(function (x) { if (!closed) draw(x, true); });
 }
 /* Reparto: fotos del addon si las trae; si no, de Wikidata, buscando por el identificador exacto de IMDb. */
 var castCache = {};
+function ghosts(box) { // siluetas con brillo mientras llega el reparto
+  for (var i = 0; i < 8; i++) add(box, add(h('div', 'person ghost'), h('div', 'face'), h('div', 'bar'), h('div', 'bar small')));
+}
 function cast(box, x, id) {
   var own = ((x.app_extras && x.app_extras.cast) || []).map(function (p) { return { name: p.name, role: p.character, photo: p.photo }; });
   var names = (x.cast || []).map(function (n) { return { name: n }; });
@@ -815,7 +850,7 @@ function cast(box, x, id) {
   }
   if (own.some(function (p) { return p.photo; })) return draw(own);
   var imdb = x.imdb_id || id;
-  if (names.length) draw(names);
+  if (names.length) draw(names); else if (/^tt\d+$/.test(imdb)) ghosts(box);
   if (!/^tt\d+$/.test(imdb)) return draw(names);
   var q = 'SELECT ?p ?pLabel (SAMPLE(?i) AS ?img) (SAMPLE(?cl) AS ?rol) (MAX(?l) AS ?links) WHERE { ?f wdt:P345 "' + imdb + '"; p:P161 ?s. ?s ps:P161 ?p. ?p wikibase:sitelinks ?l.' +
     ' OPTIONAL { ?p wdt:P18 ?i } OPTIONAL { ?s pq:P453 ?c. ?c rdfs:label ?cl. FILTER(LANG(?cl) = "es") } SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en,mul". } } GROUP BY ?p ?pLabel LIMIT 80';

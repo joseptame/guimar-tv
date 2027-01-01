@@ -296,3 +296,22 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 #splash.out{opacity:0;pointer-events:none}
 #splash img{width:20rem;height:20rem;border-radius:2.4rem;animation:beat 1.6s ease-in-out infinite}
 @keyframes beat{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.1);opacity:1}}
+.back{opacity:0;transition:opacity .5s}
+.back.in{opacity:1}
+.info .desc{min-height:11.2rem}
+.wait .chips{min-height:3.2rem}
+.wait .info .meta{min-height:2.24rem}
+.fresh .chips,.fresh .info .meta,.fresh .desc,.fresh .people,.fresh .ep,.fresh .more{animation:appear .35s}
+@keyframes appear{0%{opacity:0}100%{opacity:1}}
+.ghost .face,.ghost .bar{position:relative;overflow:hidden;background:#262626;border-color:#303030}
+.ghost .bar{height:1.1rem;width:7.4rem;margin:0 auto .6rem;border-radius:.55rem}
+.ghost .small{width:5rem}
+.ghost div:after{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.22),rgba(255,255,255,0));transform:translateX(-100%);animation:shimmer 1.5s linear infinite}
+.ghost:nth-child(2) div:after{animation-delay:0.09s}
+.ghost:nth-child(3) div:after{animation-delay:0.18s}
+.ghost:nth-child(4) div:after{animation-delay:0.27s}
+.ghost:nth-child(5) div:after{animation-delay:0.36s}
+.ghost:nth-child(6) div:after{animation-delay:0.45s}
+.ghost:nth-child(7) div:after{animation-delay:0.54s}
+.ghost:nth-child(8) div:after{animation-delay:0.63s}
+@keyframes shimmer{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
