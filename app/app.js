@@ -861,9 +861,18 @@ var views = {
     if (pm) remote(pm, 'Películas populares');
     if (ps) remote(ps, 'Series populares');
     var names = {}; // resto de catálogos, sin repetir los populares
-    open.filter(function (x) { return x !== pm && x !== ps; }).filter(function (x) {
+    var rest = open.filter(function (x) { return x !== pm && x !== ps; }).filter(function (x) {
       var k = x.c.type + catName(x.c).toLowerCase(); if (names[k] || /^populares$/i.test(catName(x.c))) return false; return (names[k] = true);
-    }).slice(0, 8).forEach(function (x) { remote(x, catName(x.c) + ' · ' + (TYPES[x.c.type] || x.c.type)); });
+    });
+    function shelf(x) { remote(x, catName(x.c) + ' · ' + (TYPES[x.c.type] || x.c.type)); }
+    rest.slice(0, 8).forEach(shelf);
+    // Estas plataformas van siempre, al final y un poco después para no retrasar las primeras filas.
+    setTimeout(function () {
+      if (my !== request) return;
+      ['HBO Max', 'Disney+', 'Apple TV+'].forEach(function (p) {
+        ['movie', 'series'].forEach(function (t) { rest.slice(8).filter(function (x) { return x.c.type === t && catName(x.c) === p; }).forEach(shelf); });
+      });
+    }, 1500);
     if (!open.length) {
       var down = addons.some(function (a) { return a.error; }), none = section(down ? 'Sin conexión' : 'No hay catálogos');
       add(none.row, down && focusable('div', 'card all retry', 'Reintentar', function () { loadAddons().then(function () { if (my === request) show('home', true); }); }),
