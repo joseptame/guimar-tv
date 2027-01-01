@@ -18,7 +18,7 @@ function glance(key) {
   if (!g || g.raw !== raw) { g = glances[key] = { raw: raw, v: load(key, {}), ids: {} }; if (Array.isArray(g.v)) g.v.forEach(function (x) { g.ids[x.id] = 1; }); }
   return g;
 }
-function save(key, v) { try { localStorage.setItem('guimar.' + key, JSON.stringify(v)); } catch (e) { toast('No se ha podido guardar'); } }
+function save(key, v) { try { localStorage.setItem('guimar.' + key, JSON.stringify(v)); } catch (e) { toast('No se ha podido guardar'); } if (key === 'library' || key === 'watched' || key === 'progress') syncSoon(); }
 // Todo el texto externo entra como textContent, nunca como HTML.
 function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text).replace(/&(amp|apos|quot|#0?39);/g, function (x, k) { return k === 'amp' ? '&' : k === 'quot' ? '"' : "'"; }); return e; }
 function focusable(tag, cls, text, action) { var e = h(tag, 'f ' + cls, text); e.tabIndex = -1; e.onclick = action; return e; }
@@ -209,6 +209,7 @@ function pop() {
   var last = top_().last;
   if (top_().refresh) top_().refresh();
   if (layers.length === 1 && onReturn) onReturn();
+  if (syncTimer) syncSoon(true);
   ticks();
   if (last && !document.contains(last) && last.meta) last = [].filter.call(content.querySelectorAll('.card'), function (c) { return c.meta && c.meta.id === last.meta.id; })[0];
   focus(last && document.contains(last) ? last : content.contains(top_().el) || layers.length === 1 ? content.querySelector('.f') : top_().el.querySelector('.f'));
@@ -626,6 +627,119 @@ function rdState(one) { // { level: good | warn | bad | '', text, user, until }
   }).catch(function () { return { level: '', text: 'No se ha podido consultar', help: 'Comprueba la conexión y vuelve a entrar en esta sección.' }; });
 }
 var MONTHS_ES = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+/* ---------- Mis aparatos: Siguiendo, lo visto y el minuto, compartidos con un código ---------- */
+// Cada dato va suelto y con su hora: solo viajan los que cambian. El código es la única llave de la lista.
+var SYNC_DB = 'https://login-app-272ca-default-rtdb.europe-west1.firebasedatabase.app/listas/', SYNC_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+var SYNC_FIELDS = ['id', 'type', 'name', 'poster', 'background', 'description', 'imdbRating', 'releaseInfo', 'video', 'ep', 't', 'd'];
+var syncTimer = null, syncBusy = null, syncApplying = false;
+function syncKey(kind, id) { return kind + '~' + encodeURIComponent(id).replace(/\./g, '%2E'); }
+function syncId(key) { return decodeURIComponent(key.slice(2)); }
+function syncHash(s) { if (!s) return undefined; var a = 5381; for (var i = 0; i < s.length; i++) a = (a * 33 ^ s.charCodeAt(i)) | 0; return (a >>> 0).toString(36) + s.length.toString(36); }
+function syncLocal() {
+  var out = {}, w = load('watched', {}), p = load('progress', {});
+  load('library', []).forEach(function (m, n) { // sin el enlace usado: puede llevar la clave de Real-Debrid
+    var r = {}; SYNC_FIELDS.forEach(function (k) { if (m[k] != null) r[k] = m[k]; }); if (r.description) r.description = String(r.description).slice(0, 600);
+    var v = JSON.stringify(r); if (v.length <= 4000) out[syncKey('l', m.id)] = { v: v, n: n };
+  });
+  Object.keys(w).forEach(function (k) { out[syncKey('w', k)] = { v: '1' }; });
+  Object.keys(p).forEach(function (k) { if (p[k]) out[syncKey('p', k)] = { v: String(p[k]) }; });
+  return out;
+}
+function syncCall(path, method, body) {
+  return request_(SYNC_DB + path, { method: method || 'GET', body: body && JSON.stringify(body) }, 20000).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text ? JSON.parse(r.text) : null; });
+}
+// Al unirse, lo que está en los dos sitios se queda con el minuto más avanzado; lo demás se suma.
+function syncMineFirst(key, mine, theirs) {
+  if (!theirs) return true; if (key[0] === 'p') return +mine > +theirs; if (key[0] !== 'l') return false;
+  var a = JSON.parse(mine), b = JSON.parse(theirs); return !b.video && !!a.video || (a.video === b.video && (a.t || 0) > (b.t || 0));
+}
+function syncApply(list, first) {
+  var lib = load('library', []), w = load('watched', {}), p = load('progress', {});
+  list.sort(function (a, b) { return a.at - b.at || (b.n || 0) - (a.n || 0); }).forEach(function (e) {
+    var id = syncId(e.key), kind = e.key[0];
+    if (kind === 'w') { if (e.v) w[id] = 1; else delete w[id]; }
+    else if (kind === 'p') { delete p[id]; if (e.v) p[id] = +e.v; }
+    else {
+      var old = lib.filter(function (m) { return m.id === id; })[0]; lib = lib.filter(function (m) { return m.id !== id; });
+      if (e.v) { var rec = JSON.parse(e.v); if (old && old.src && old.video === rec.video) rec.src = old.src; lib.unshift(rec); }
+    }
+  });
+  if (first) lib = lib.filter(function (m) { return m.type !== 'movie' || !w[m.id]; });
+  syncApplying = true; save('library', lib.slice(0, 300)); save('watched', w); save('progress', p); syncApplying = false;
+}
+function syncRedraw() {
+  if (layers.length > 1 || !onReturn) return; var cur = document.activeElement, id = content.contains(cur) && cur.meta && cur.meta.id; onReturn();
+  if (id) setTimeout(function () { if (layers.length > 1 || document.activeElement !== document.body) return; focus([].filter.call(content.querySelectorAll('.card'), function (c) { return c.meta && c.meta.id === id; })[0] || content.querySelector('.f')); }, 60);
+}
+function sync() { // primero recoge lo de los demás aparatos y después manda lo de este
+  var st = load('sync', null); if (!st) return Promise.resolve(); if (syncBusy) return syncBusy;
+  clearTimeout(syncTimer); syncTimer = null; var code = st.code;
+  function same() { return (load('sync', null) || {}).code === code; }
+  return syncBusy = syncCall(code + '.json' + (st.since ? '?orderBy=%22at%22&startAt=' + (st.since - 5000) : '')).then(function (all) {
+    if (!same()) return; all = all || {}; var base = load('syncbase', {}), local = syncLocal(), first = !st.since, take = [], send = {}, count = 0;
+    function changed(k) { return syncHash((local[k] || {}).v) !== base[k]; }
+    Object.keys(all).forEach(function (k) {
+      if (!/^[lwp]~/.test(k)) return; var e = all[k]; st.since = Math.max(st.since || 0, e.at);
+      if (syncHash(e.v) === base[k]) return;
+      if (local[k] && local[k].v === e.v) { base[k] = syncHash(e.v); return; }
+      if (changed(k) && (!first || syncMineFirst(k, (local[k] || {}).v, e.v))) return; // aquí se ha cambiado después
+      take.push({ key: k, v: e.v, at: e.at, n: e.n }); if (e.v) base[k] = syncHash(e.v); else delete base[k];
+    });
+    if (take.length) { syncApply(take, first); local = syncLocal(); }
+    Object.keys(local).forEach(function (k) { if (changed(k)) { send[k] = { v: local[k].v, at: { '.sv': 'timestamp' } }; if (local[k].n != null) send[k].n = local[k].n; count++; } });
+    Object.keys(base).forEach(function (k) { if (!local[k]) { send[k] = { v: '', at: { '.sv': 'timestamp' } }; count++; } });
+    save('syncbase', base); if (take.length) { save('sync', st); syncRedraw(); }
+    return (count ? syncCall(code + '.json?print=silent', 'PATCH', send) : Promise.resolve()).then(function () {
+      if (!same()) return; Object.keys(send).forEach(function (k) { if (send[k].v) base[k] = syncHash(send[k].v); else delete base[k]; });
+      if (count) save('syncbase', base); st.at = Date.now(); delete st.bad; save('sync', st);
+    });
+  }).catch(function () { var s = load('sync', null); if (s && s.code === code) { s.bad = 1; save('sync', s); } }).then(function () { syncBusy = null; });
+}
+// Mientras se ve algo basta con mandarlo cada 45 segundos; así no se pierde el minuto aunque se apague la tele.
+function syncSoon(now) {
+  if (syncApplying || !localStorage.getItem('guimar.sync')) return; if (syncTimer && !now) return; clearTimeout(syncTimer);
+  syncTimer = setTimeout(function () { syncTimer = null; if (syncBusy) syncSoon(); else sync(); }, now ? 1000 : document.querySelector('video,.native') ? 45000 : 2500);
+}
+document.addEventListener('visibilitychange', function () { setTimeout(sync, 0); });
+setInterval(function () { if (!document.hidden && !document.querySelector('video,.native')) sync(); }, 180000);
+function syncCode(c) { return c.replace(/(.{4})(?=.)/g, '$1 '); }
+function syncCreate() {
+  var bytes = new Uint8Array(12), code = ''; crypto.getRandomValues(bytes); [].forEach.call(bytes, function (b) { code += SYNC_ABC[b & 31]; });
+  return syncCall(code + '.json?print=silent', 'PATCH', { lista: { v: '1', at: { '.sv': 'timestamp' } } }).then(function () { return syncStart(code); });
+}
+function syncStart(code) { localStorage.removeItem('guimar.syncbase'); save('sync', { code: code, since: 0 }); return sync(); }
+function syncJoin(done) { // teclado en pantalla solo con las letras que puede llevar un código
+  var code = '', el = h('div', 'pane wide codepane'), line = h('div', 'synccode'), pad = h('div', 'pad'), state = h('p', 'qrstate', ''), busy = false;
+  function draw() { line.textContent = syncCode((code + '____________').slice(0, 12)); }
+  SYNC_ABC.split('').forEach(function (c) { add(pad, focusable('div', 'key', c, function () { if (busy || code.length > 11) return; code += c; state.textContent = ''; draw(); if (code.length === 12) go(); })); });
+  add(pad, focusable('div', 'key w2', 'borrar', function () { if (!busy) { code = code.slice(0, -1); state.textContent = ''; draw(); } }));
+  function go() {
+    busy = true; state.textContent = 'Buscando esa lista…';
+    syncCall(code + '.json?shallow=true').then(function (r) {
+      if (!document.contains(el)) return; if (!r) { busy = false; state.textContent = 'No hay ninguna lista con ese código. Revísalo y corrige lo que falle.'; return; }
+      state.textContent = 'Juntando las listas…';
+      return syncStart(code).then(function () { if (!document.contains(el)) return; pop(); done(); toast('Este aparato ya comparte tu lista', true); });
+    }).catch(function () { busy = false; state.textContent = 'No se ha podido conectar. Comprueba internet y vuelve a probar.'; });
+  }
+  draw(); add(el, h('h2', '', 'Escribe el código'), h('p', '', 'Lo tienes en el otro aparato, en Ajustes → Mis aparatos.'), line, pad, state, add(h('div', 'acts3'), focusable('div', 'btn', 'Cancelar', pop)));
+  push(el); focus(pad.querySelector('.f'));
+}
+function syncSettings(body, again) {
+  var st = load('sync', null); add(body, h('h2', '', 'Mis aparatos'));
+  if (!st) {
+    var b = focusable('div', 'btn main', 'Compartir mi lista', function () {
+      if (b.busy) return; b.busy = true; b.textContent = 'Preparando…'; syncCreate().then(again, function () { b.busy = false; b.textContent = 'Compartir mi lista'; toast('No se ha podido conectar. Comprueba internet.'); });
+    });
+    return add(body, h('p', '', 'Empieza algo en una tele y síguelo en otra: comparten Siguiendo, lo visto y el minuto por el que vas. Los addons, los ajustes y Real-Debrid no se comparten.'),
+      h('p', '', 'En el primer aparato pulsa «Compartir mi lista» y te dará un código. En los demás, «Tengo un código».'), add(h('div', 'acts3'), b, focusable('div', 'btn', 'Tengo un código', function () { syncJoin(again); })));
+  }
+  var when = h('b'); function state() { var s = load('sync', null) || {}, d = s.at && new Date(s.at); when.textContent = s.bad ? 'No se ha podido conectar' : d ? 'Al día desde las ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2) : 'Sincronizando…'; } state();
+  add(body, h('p', '', 'Este aparato comparte Siguiendo, lo visto y el minuto por el que vas. Para añadir otro, entra allí en Ajustes → Mis aparatos → «Tengo un código» y escribe:'), h('div', 'synccode', syncCode(st.code)),
+    add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Estado'), when)), h('p', '', 'Quien tenga el código puede ver y cambiar tu lista. No lo compartas fuera de casa.'),
+    add(h('div', 'acts3'), focusable('div', 'btn', 'Sincronizar ahora', function () { when.textContent = 'Sincronizando…'; sync().then(state); }), focusable('div', 'btn', 'Dejar de compartir', function () {
+      pane('¿Dejar de compartir en este aparato?', [{ label: 'No, seguir compartiendo', run: function () {} }, { label: 'Sí, dejarlo', run: function () { localStorage.removeItem('guimar.sync'); localStorage.removeItem('guimar.syncbase'); again(); toast('Tu lista se queda en este aparato, pero ya no se comparte', true); } }]);
+    })));
+}
 // ---- Ajustes: secciones a la izquierda y su contenido a la derecha
 var setAt = 'addons';
 function settingsView() {
@@ -687,6 +801,7 @@ function settingsView() {
         });
       });
     }],
+    sync: ['Mis aparatos', load('sync', null) ? 'Compartiendo tu lista' : 'Sigue en otra tele', function () { syncSettings(body, again); }],
     about: ['Acerca de', 'Versión y TMDB', function () {
       var v = load('version', null) || {}, when = v.date ? new Date(v.date) : null, code = v.js && v.version || window.GUIMAR_VERSION || '';
       add(body, h('h2', '', 'Acerca de'), add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Versión'), h('b', '', code ? (when ? when.getDate() + ' de ' + MONTHS_ES[when.getMonth()] + ' de ' + when.getFullYear() + ', ' + when.getHours() + ':' + ('0' + when.getMinutes()).slice(-2) + ' · ' : '') + code.slice(0, 6) : 'de pruebas, en el PC')),
@@ -2397,7 +2512,7 @@ document.addEventListener('keydown', function (ev) { // mientras carga, solo val
 }, true);
 setTimeout(endSplash, 20000); // pase lo que pase, no se queda puesto
 loadAddons(true).then(function () {
-  show('home', true); checkDownloads();
+  show('home', true); checkDownloads(); sync();
   var since = Date.now(), wait = setInterval(function () {
     if (content.querySelector('.card') || Date.now() - since > 4000) { clearInterval(wait); endSplash(); }
   }, 100);

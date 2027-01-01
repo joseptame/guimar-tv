@@ -488,3 +488,6 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .large .results .grid>*,.large .results .grid>*:nth-child(n){width:calc((100% - 5.3rem)/3);margin-right:2.6rem}
 .large .results .grid>*:nth-child(3n){margin-right:0}
 }
+
+.synccode{font-size:3.2rem;font-weight:700;letter-spacing:.35rem;margin:1.4rem 0;white-space:pre}
+.codepane .pad{max-width:34rem}
