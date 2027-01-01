@@ -1077,8 +1077,9 @@ function isDark(img) { // logo casi negro: sobre este fondo no se vería
 // Hueco de altura fija para el logo. Mientras llega no se muestra nada; si tarda o no hay, sale el nombre; un logo tardío lo sustituye sin mover nada.
 function titleBox(m) {
   var box = h('div', 'title'), name = m.name, timer;
-  function put(e) { clearTimeout(timer); add(clear(box), e); }
-  function text() { if (!box.firstChild) put(h('h1', '', name)); }
+  var put_ = null; // lo que haya puesto: el logo o el nombre
+  function put(e) { clearTimeout(timer); if (put_) box.removeChild(put_); put_ = e; add(box, e); }
+  function text() { if (!put_) put(h('h1', '', name)); }
   box.rename = function (n) { name = n; var t = box.querySelector('h1'), i = box.querySelector('img'); if (t) t.textContent = n; if (i) i.alt = n; };
   timer = setTimeout(text, 2500);
   logoOf(m).then(function (path) {
@@ -1341,7 +1342,8 @@ function detail(m) {
     var coming = series && (x.videos || []).filter(function (v) { return v.season > 0 && epDate(v) > Date.now(); }).sort(function (a, b) { return epDate(a) - epDate(b); })[0];
     var soon = coming && 'Próximo episodio: T' + coming.season + ' E' + (coming.episode || coming.number || 0) + ' · ' + dayName(epDate(coming));
     var title = kept.title = kept.title || titleBox(m); title.rename(x.name);
-    add(info, h('div', 'kind', series ? 'Serie' : 'Película'), title, chips, meta,
+    if (!title.querySelector('.kind')) title.insertBefore(h('div', 'kind', series ? 'Serie' : 'Película'), title.firstChild); // pegado al logo
+    add(info, title, chips, meta,
       add(h('div', 'desc'), soon && h('b', 'soon', soon), document.createTextNode(x.description || (ready ? 'Sin sinopsis.' : ''))),
       add(h('div', 'acts'), resume && focusable('div', 'btn main', '▶  ' + (rec.t ? 'Continuar' : 'Ver') + (rec.ep ? ' ' + rec.ep : '') + (rec.t ? ' (' + clock(rec.t) + ')' : ''), function () { go(false); }),
         resume && rec.t && focusable('div', 'btn', 'Desde el inicio', function () { go(true); }),

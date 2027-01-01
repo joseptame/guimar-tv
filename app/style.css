@@ -85,9 +85,10 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .page{position:absolute;top:0;left:0;right:0;bottom:0;overflow-y:auto;padding:0 4rem 6rem}
 .back,.shade{position:absolute;top:0;left:0;width:100%;height:54rem}
 .back{object-fit:cover;object-position:center 20%}
-.shade{background:linear-gradient(rgba(10,10,10,.5),rgba(10,10,10,.72) 60%,#0a0a0a)}
-.hero{position:relative;display:flex;align-items:flex-end;min-height:48rem;padding-top:6rem;margin-bottom:4rem}
-.art{flex:none;width:23rem;height:34.5rem;margin-right:4rem;border-radius:.9rem;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:0 1rem 4rem #000}
+.shade{background:linear-gradient(rgba(10,10,10,.5),rgba(10,10,10,.72) 60%,#0a0a0a 98%)}
+.shade{height:54.3rem}
+.hero{position:relative;display:flex;align-items:flex-start;min-height:44rem;padding-top:4rem;margin-bottom:4rem}
+.art{flex:none;width:27rem;height:40.5rem;margin-right:4rem;border-radius:.9rem;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:0 1rem 4rem #000}
 .art img{width:100%;height:100%;object-fit:cover}
 .info{flex:1;min-width:0;max-width:78rem}
 .kind{color:var(--red);font-size:1.25rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase}
@@ -98,7 +99,7 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .info .meta b,.info .meta span{margin-right:2rem}
 .info .desc{max-height:11.2rem;overflow:hidden;margin-bottom:2.2rem;color:#d4d4d4}
 .people{display:flex;margin-top:2.4rem;min-height:13rem}
-.person{flex:none;width:9.6rem;text-align:center;font-size:1.2rem;line-height:1.25;padding:0 .4rem}
+.person{flex:none;width:9.1rem;text-align:center;font-size:1.2rem;line-height:1.25;padding:0 .3rem}
 .face{position:relative;width:7.4rem;height:7.4rem;line-height:7.2rem;margin:0 auto .7rem;border-radius:50%;overflow:hidden;background:#2b2b2b;border:.15rem solid #444;color:var(--dim);font-size:2.2rem;font-weight:700}
 .face img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:center 20%}
 .pname{font-weight:600}
@@ -355,9 +356,10 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .logo.dark{filter:brightness(0) invert(1)}
 .bill .title{height:10.6rem}
 .bill .logo{max-width:40rem;max-height:10.2rem}
-.info .title{min-height:13rem;margin:.6rem 0 1.5rem}
+.info .title{min-height:13rem;margin:0 0 1.5rem}
+.info .title .kind{margin-bottom:.9rem}
 .info .title h1{margin:0}
-.info .logo{max-width:48rem;max-height:13rem}
+.info .logo{max-width:48rem;max-height:11rem}
 .rest{position:absolute;top:0;left:0;right:0;bottom:0;background:linear-gradient(90deg,rgba(0,0,0,.92) 20%,rgba(0,0,0,.5));animation:appear .6s}
 .rest.hide{display:none}
 .resting .subs,.resting .nextbox,.resting .status{display:none}
