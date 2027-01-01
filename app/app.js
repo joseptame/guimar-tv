@@ -1771,10 +1771,10 @@ var SUBS = {
   back: ['Fondo', ['Sin fondo', 'Suave', 'Negro'], 0],
   place: ['Posición', ['Abajo', 'Más arriba'], 0]
 };
-var POSTERS = ['Pequeños', 'Normales', 'Grandes'];
+var POSTERS = ['Pequeño', 'Mediano', 'Grande'];
 function posterSize(n) { // sin argumento, aplica el guardado
   if (n !== undefined) save('posters', { size: n });
-  var now = load('posters', {}).size, c = document.documentElement.classList; if (!POSTERS[now]) now = 1;
+  var now = load('posters', {}).size, c = document.documentElement.classList; if (!POSTERS[now]) now = 0;
   c.toggle('small', now === 0); c.toggle('large', now === 2); return now;
 }
 posterSize();
