@@ -153,37 +153,37 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .link:focus .playico{background:var(--red)}
 .yt{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
 .ytclose{position:absolute;top:2rem;right:0}
-.fl-es{background:linear-gradient(#c60b1e 25%,#ffc400 25% 75%,#c60b1e 75%)}
-.fl-mx{background:radial-gradient(circle,#8a5a2b 16%,transparent 18%),linear-gradient(90deg,#006847 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#ce1126 66.66666666666667% 100%)}
-.fl-gb{background:linear-gradient(90deg,transparent 43%,#c8102e 43% 57%,transparent 57%),linear-gradient(transparent 39%,#c8102e 39% 61%,transparent 61%),linear-gradient(90deg,transparent 36%,#fff 36% 64%,transparent 64%),linear-gradient(transparent 29%,#fff 29% 71%,transparent 71%),linear-gradient(33deg,transparent 45%,#fff 45% 55%,transparent 55%),linear-gradient(-33deg,transparent 45%,#fff 45% 55%,transparent 55%),#012169}
+.fl-es{background:linear-gradient(#c60b1e 25%,#ffc400 25%,#ffc400 75%,#c60b1e 75%)}
+.fl-mx{background:radial-gradient(circle,#8a5a2b 16%,transparent 18%),linear-gradient(90deg,#006847 0%,#006847 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#ce1126 66.66666666666667%,#ce1126 100%)}
+.fl-gb{background:linear-gradient(90deg,transparent 43%,#c8102e 43%,#c8102e 57%,transparent 57%),linear-gradient(transparent 39%,#c8102e 39%,#c8102e 61%,transparent 61%),linear-gradient(90deg,transparent 36%,#fff 36%,#fff 64%,transparent 64%),linear-gradient(transparent 29%,#fff 29%,#fff 71%,transparent 71%),linear-gradient(33deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%),linear-gradient(-33deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%),#012169}
 .fl-jp{background:radial-gradient(circle,#bc002d 30%,transparent 32%),#fff}
-.fl-it{background:linear-gradient(90deg,#009246 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#ce2b37 66.66666666666667% 100%)}
-.fl-fr{background:linear-gradient(90deg,#002395 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#ed2939 66.66666666666667% 100%)}
-.fl-de{background:linear-gradient(180deg,#000 0% 33.333333333333336%,#d00 33.333333333333336% 66.66666666666667%,#ffce00 66.66666666666667% 100%)}
+.fl-it{background:linear-gradient(90deg,#009246 0%,#009246 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#ce2b37 66.66666666666667%,#ce2b37 100%)}
+.fl-fr{background:linear-gradient(90deg,#002395 0%,#002395 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#ed2939 66.66666666666667%,#ed2939 100%)}
+.fl-de{background:linear-gradient(180deg,#000 0%,#000 33.333333333333336%,#d00 33.333333333333336%,#d00 66.66666666666667%,#ffce00 66.66666666666667%,#ffce00 100%)}
 .fl-pt{background:linear-gradient(90deg,#060 40%,#f00 40%)}
-.fl-ru{background:linear-gradient(180deg,#fff 0% 33.333333333333336%,#0039a6 33.333333333333336% 66.66666666666667%,#d52b1e 66.66666666666667% 100%)}
+.fl-ru{background:linear-gradient(180deg,#fff 0%,#fff 33.333333333333336%,#0039a6 33.333333333333336%,#0039a6 66.66666666666667%,#d52b1e 66.66666666666667%,#d52b1e 100%)}
 .fl-kr{background:radial-gradient(circle at 50% 42%,#cd2e3a 20%,transparent 22%),radial-gradient(circle at 50% 58%,#0047a0 20%,transparent 22%),#fff}
 .fl-cn{background:radial-gradient(circle at 25% 35%,#ffde00 14%,transparent 16%),#de2910}
-.fl-nl{background:linear-gradient(180deg,#ae1c28 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#21468b 66.66666666666667% 100%)}
-.fl-pl{background:linear-gradient(180deg,#fff 0% 50%,#dc143c 50% 100%)}
-.fl-ua{background:linear-gradient(180deg,#005bbb 0% 50%,#ffd500 50% 100%)}
-.fl-se{background:linear-gradient(90deg,transparent 30%,#fecc00 30% 43%,transparent 43%),linear-gradient(transparent 40.714285714285715%,#fecc00 40.714285714285715% 59.285714285714285%,transparent 59.285714285714285%),#006aa7}
-.fl-no{background:linear-gradient(90deg,transparent 30%,#00205b 30% 38%,transparent 38%),linear-gradient(transparent 44.285714285714285%,#00205b 44.285714285714285% 55.714285714285715%,transparent 55.714285714285715%),linear-gradient(90deg,transparent 30%,#fff 30% 46%,transparent 46%),linear-gradient(transparent 38.57142857142857%,#fff 38.57142857142857% 61.42857142857143%,transparent 61.42857142857143%),#ba0c2f}
-.fl-dk{background:linear-gradient(90deg,transparent 30%,#fff 30% 42%,transparent 42%),linear-gradient(transparent 41.42857142857143%,#fff 41.42857142857143% 58.57142857142857%,transparent 58.57142857142857%),#c8102e}
-.fl-fi{background:linear-gradient(90deg,transparent 30%,#003580 30% 44%,transparent 44%),linear-gradient(transparent 40%,#003580 40% 60%,transparent 60%),#fff}
+.fl-nl{background:linear-gradient(180deg,#ae1c28 0%,#ae1c28 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#21468b 66.66666666666667%,#21468b 100%)}
+.fl-pl{background:linear-gradient(180deg,#fff 0%,#fff 50%,#dc143c 50%,#dc143c 100%)}
+.fl-ua{background:linear-gradient(180deg,#005bbb 0%,#005bbb 50%,#ffd500 50%,#ffd500 100%)}
+.fl-se{background:linear-gradient(90deg,transparent 30%,#fecc00 30%,#fecc00 43%,transparent 43%),linear-gradient(transparent 40.714285714285715%,#fecc00 40.714285714285715%,#fecc00 59.285714285714285%,transparent 59.285714285714285%),#006aa7}
+.fl-no{background:linear-gradient(90deg,transparent 30%,#00205b 30%,#00205b 38%,transparent 38%),linear-gradient(transparent 44.285714285714285%,#00205b 44.285714285714285%,#00205b 55.714285714285715%,transparent 55.714285714285715%),linear-gradient(90deg,transparent 30%,#fff 30%,#fff 46%,transparent 46%),linear-gradient(transparent 38.57142857142857%,#fff 38.57142857142857%,#fff 61.42857142857143%,transparent 61.42857142857143%),#ba0c2f}
+.fl-dk{background:linear-gradient(90deg,transparent 30%,#fff 30%,#fff 42%,transparent 42%),linear-gradient(transparent 41.42857142857143%,#fff 41.42857142857143%,#fff 58.57142857142857%,transparent 58.57142857142857%),#c8102e}
+.fl-fi{background:linear-gradient(90deg,transparent 30%,#003580 30%,#003580 44%,transparent 44%),linear-gradient(transparent 40%,#003580 40%,#003580 60%,transparent 60%),#fff}
 .fl-tr{background:radial-gradient(circle,#fff 22%,transparent 24%),#e30a17}
-.fl-in{background:radial-gradient(circle,#000080 12%,transparent 14%),linear-gradient(180deg,#f93 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#138808 66.66666666666667% 100%)}
+.fl-in{background:radial-gradient(circle,#000080 12%,transparent 14%),linear-gradient(180deg,#f93 0%,#f93 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#138808 66.66666666666667%,#138808 100%)}
 .fl-cz{background:linear-gradient(#fff 50%,#d7141a 50%)}
-.fl-hu{background:linear-gradient(180deg,#cd2a3e 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#436f4d 66.66666666666667% 100%)}
-.fl-ro{background:linear-gradient(90deg,#002b7f 0% 33.333333333333336%,#fcd116 33.333333333333336% 66.66666666666667%,#ce1126 66.66666666666667% 100%)}
-.fl-bg{background:linear-gradient(180deg,#fff 0% 33.333333333333336%,#00966e 33.333333333333336% 66.66666666666667%,#d62612 66.66666666666667% 100%)}
-.fl-rs{background:linear-gradient(180deg,#c6363c 0% 33.333333333333336%,#0c4076 33.333333333333336% 66.66666666666667%,#fff 66.66666666666667% 100%)}
-.fl-hr{background:linear-gradient(180deg,#f00 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#171796 66.66666666666667% 100%)}
-.fl-gr{background:repeating-linear-gradient(#0d5eaf 0 20%,#fff 20% 40%)}
-.fl-il{background:radial-gradient(circle,#0038b8 16%,transparent 18%),linear-gradient(180deg,#fff 0% 33.333333333333336%,#fff 33.333333333333336% 66.66666666666667%,#fff 66.66666666666667% 100%)}
+.fl-hu{background:linear-gradient(180deg,#cd2a3e 0%,#cd2a3e 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#436f4d 66.66666666666667%,#436f4d 100%)}
+.fl-ro{background:linear-gradient(90deg,#002b7f 0%,#002b7f 33.333333333333336%,#fcd116 33.333333333333336%,#fcd116 66.66666666666667%,#ce1126 66.66666666666667%,#ce1126 100%)}
+.fl-bg{background:linear-gradient(180deg,#fff 0%,#fff 33.333333333333336%,#00966e 33.333333333333336%,#00966e 66.66666666666667%,#d62612 66.66666666666667%,#d62612 100%)}
+.fl-rs{background:linear-gradient(180deg,#c6363c 0%,#c6363c 33.333333333333336%,#0c4076 33.333333333333336%,#0c4076 66.66666666666667%,#fff 66.66666666666667%,#fff 100%)}
+.fl-hr{background:linear-gradient(180deg,#f00 0%,#f00 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#171796 66.66666666666667%,#171796 100%)}
+.fl-gr{background:repeating-linear-gradient(#0d5eaf 0,#0d5eaf 20%,#fff 20%,#fff 40%)}
+.fl-il{background:radial-gradient(circle,#0038b8 16%,transparent 18%),linear-gradient(180deg,#fff 0%,#fff 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#fff 66.66666666666667%,#fff 100%)}
 .fl-sa{background:#006c35}
-.fl-id{background:linear-gradient(180deg,#f00 0% 50%,#fff 50% 100%)}
-.fl-th{background:linear-gradient(#a51931 17%,#fff 17% 33%,#2d2a4a 33% 67%,#fff 67% 83%,#a51931 83%)}
+.fl-id{background:linear-gradient(180deg,#f00 0%,#f00 50%,#fff 50%,#fff 100%)}
+.fl-th{background:linear-gradient(#a51931 17%,#fff 17%,#fff 33%,#2d2a4a 33%,#2d2a4a 67%,#fff 67%,#fff 83%,#a51931 83%)}
 .fl-vn{background:radial-gradient(circle,#ff0 20%,transparent 22%),#da251d}
 .need p{margin:1rem 0 2rem;color:#d4d4d4}
 .need p.small{margin-top:2rem;color:var(--dim);font-size:1.35rem}
@@ -386,3 +386,12 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .inforow b{min-width:0;font-weight:600;word-wrap:break-word;overflow-wrap:break-word}
 .inforow em{margin-left:1rem;font-style:normal}
 .inforow .good{color:#57c26b}.inforow .bad{color:#e5b93c}
+.fl-br{background:radial-gradient(circle,#002776 20%,transparent 22%),radial-gradient(ellipse,#fedf00 44%,transparent 46%),#009b3a}
+.fl-ct{background:repeating-linear-gradient(#fcdd09 0,#fcdd09 11.11%,#da121a 11.11%,#da121a 22.22%)}
+.fl-ee{background:linear-gradient(180deg,#0072ce 0%,#0072ce 33.333333333333336%,#000 33.333333333333336%,#000 66.66666666666667%,#fff 66.66666666666667%,#fff 100%)}
+.fl-lt{background:linear-gradient(180deg,#fdb913 0%,#fdb913 33.333333333333336%,#006a44 33.333333333333336%,#006a44 66.66666666666667%,#c1272d 66.66666666666667%,#c1272d 100%)}
+.fl-lv{background:linear-gradient(#9e3039 40%,#fff 40%,#fff 60%,#9e3039 60%)}
+.fl-is{background:linear-gradient(90deg,transparent 32%,#dc1e35 32%,#dc1e35 40%,transparent 40%),linear-gradient(transparent 44%,#dc1e35 44%,#dc1e35 56%,transparent 56%),linear-gradient(90deg,transparent 28%,#fff 28%,#fff 44%,transparent 44%),linear-gradient(transparent 38%,#fff 38%,#fff 62%,transparent 62%),#02529c}
+.fl-ir{background:radial-gradient(circle,#da0000 14%,transparent 16%),linear-gradient(180deg,#239f40 0%,#239f40 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#da0000 66.66666666666667%,#da0000 100%)}
+.fl-bd{background:radial-gradient(circle,#f42a41 28%,transparent 30%),#006a4e}
+.flag.code{background:#3a3a3a;color:#ddd;font-size:.95rem;line-height:1.75rem;font-style:normal;font-weight:700;text-align:center}

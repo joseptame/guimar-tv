@@ -253,6 +253,7 @@ function fill(list, options) {
     if (o.head) return add(list, h('h3', '', o.head), o.text && h('p', 'dim', o.text));
     var r = focusable('div', 'row' + (o.sel ? ' sel' : ''), o.label, function () { if (!o.keep) pop(); o.run(); });
     if (o.flag) r.insertBefore(h('em', 'flag in fl-' + o.flag), r.firstChild);
+    else if (o.code) r.insertBefore(h('em', 'flag in code', o.code.toUpperCase()), r.firstChild);
     if (o.note) add(r, h('small', '', o.note));
     if (o.sel) sel = r; add(list, r);
   });
@@ -1111,6 +1112,15 @@ function trackLang(t) {
   if (l === 'es' && LATIN.test(t.language + ' ' + t.label)) l = 'mx';
   return LANGS[l] ? l : null;
 }
+// Idiomas que solo salen en subtítulos: nombre y, si la hay, bandera.
+var MORE_LANGS = { pob: ['Portugués de Brasil', 'br'], cat: ['Catalán', 'ct'], glg: ['Gallego'], eus: ['Euskera'], baq: ['Euskera'], slk: ['Eslovaco'], slo: ['Eslovaco'], slv: ['Esloveno'], est: ['Estonio', 'ee'], lit: ['Lituano', 'lt'], lav: ['Letón', 'lv'], isl: ['Islandés', 'is'], ice: ['Islandés', 'is'], fas: ['Persa', 'ir'], per: ['Persa', 'ir'], bos: ['Bosnio'], mkd: ['Macedonio'], mac: ['Macedonio'], sqi: ['Albanés'], alb: ['Albanés'], msa: ['Malayo'], may: ['Malayo'], ben: ['Bengalí', 'bd'], urd: ['Urdu'], tam: ['Tamil'], tel: ['Telugu'], mal: ['Malabar'], kan: ['Canarés'], sin: ['Cingalés'], mya: ['Birmano'], bur: ['Birmano'], khm: ['Jemer'], tgl: ['Tagalo'], fil: ['Tagalo'], aze: ['Azerí'], bel: ['Bielorruso'], kat: ['Georgiano'], geo: ['Georgiano'], hye: ['Armenio'], arm: ['Armenio'], kaz: ['Kazajo'], kur: ['Kurdo'], mon: ['Mongol'], som: ['Somalí'], tat: ['Tártaro'], epo: ['Esperanto'], swa: ['Suajili'], afr: ['Afrikáans'], lat: ['Latín'], zht: ['Chino tradicional', 'cn'], zhe: ['Chino e inglés', 'cn'], zhc: ['Chino cantonés', 'cn'] };
+function subLang(code) {
+  var c = String(code || '').trim(), low = c.toLowerCase(), m = MORE_LANGS[low], l;
+  if (/^(spl|spa?-?(la|mx|419)|es-(la|mx|ar|419))$/.test(low)) l = 'mx'; else if (/^(pt-br|pb)$/.test(low)) m = MORE_LANGS.pob; else if (low === 'spn') l = 'es';
+  if (m) return { name: m[0], flag: m[1], code: low };
+  l = l || trackLang({ language: c, label: '' }) || (WORDS.filter(function (w) { return c.length > 3 && w[1].test(c); })[0] || [])[0];
+  return l ? { name: LANGS[l][0], flag: l, code: low } : { name: c || 'Sin indicar', code: low.slice(0, 3) };
+}
 // Qué pista de audio es la de España. Muchas dicen solo «español»: entonces se sigue el orden en que las nombra el archivo.
 function spanishTrack(tracks, file) {
   var es = [];
@@ -1489,6 +1499,15 @@ function play(s, type, id, title, meta, ep, addon) {
     box.parentNode.onclick = pop;
   }
   function trackKey(tr) { return (meta ? meta.id : id) + '|' + [].map.call(tr, function (t) { return t.language; }).join(); }
+  function mainSub(x) { return ['es', 'mx', 'gb'].indexOf(x.l.flag) >= 0; }
+  function subRow(x) { return { label: x.label, flag: x.l.flag, code: x.l.code, sel: x === chosen, run: function () { subtitles(x); } }; }
+  function others() { var seen = {}; return subList.filter(function (x) { return !mainSub(x) && !seen[x.l.name] && (seen[x.l.name] = true); }); }
+  function otherSubs() {
+    pane('Otros idiomas', others().map(function (o) {
+      var all = subList.filter(function (x) { return x.l.name === o.l.name; });
+      return { label: o.l.name, flag: o.l.flag, code: o.l.code, note: all.length > 1 ? all.length + ' subtítulos' : '', sel: all.indexOf(chosen) >= 0, run: function () { if (all.length === 1) subtitles(o); else pane(o.l.name, all.map(subRow)); } };
+    }));
+  }
   function audioSubs() {
     var tr = v.audioTracks || [], total = {}, nth = {};
     [].forEach.call(tr, function (t) { total[t.language] = (total[t.language] || 0) + 1; });
@@ -1502,7 +1521,7 @@ function play(s, type, id, title, meta, ep, addon) {
         var all = load('tracks', {}), keys = Object.keys(all); if (keys.length > 200) delete all[keys[0]];
         all[trackKey(tr)] = i; save('tracks', all);
       } };
-    }), { head: 'Subtítulos' }, { label: 'Desactivados', sel: !chosen, run: function () { subtitles(null); } }, subList.map(function (x) { return { label: x.label, sel: x === chosen, run: function () { subtitles(x); } }; }), { label: 'Aspecto y sincronización', note: 'Tamaño, color, fondo y tiempo', run: subLook }));
+    }), { head: 'Subtítulos' }, { label: 'Desactivados', sel: !chosen, run: function () { subtitles(null); } }, subList.filter(mainSub).map(subRow), others().length ? { label: 'Otros idiomas', note: others().length + ' idiomas' + (chosen && !mainSub(chosen) ? ' · puesto: ' + chosen.label : ''), sel: !!chosen && !mainSub(chosen), run: otherSubs } : [], { label: 'Aspecto y sincronización', note: 'Tamaño, color, fondo y tiempo', run: subLook }));
   }
   function num(x) { return x.episode || x.number || 0; }
   function episodeList(season) {
@@ -1592,9 +1611,10 @@ function play(s, type, id, title, meta, ep, addon) {
   };
   dress(); v.src = s.url; start(); focus(pp); wake();
   function addSubs(list) {
-    var order = { spa: 0, es: 0, eng: 1, en: 1 }, names = { spa: 'Español', es: 'Español', eng: 'Inglés', en: 'Inglés' };
-    (list || []).forEach(function (x) { if (x.url) { var l = names[x.lang] || x.lang; counts[l] = (counts[l] || 0) + 1; subList.push({ url: x.url, lang: x.lang, label: l + ' ' + counts[l] }); } });
-    subList.sort(function (a, b) { var p = order[a.lang], q = order[b.lang]; return (p == null ? 2 : p) - (q == null ? 2 : q); });
+    var first = ['es', 'mx', 'gb'];
+    (list || []).forEach(function (x) { if (x.url) { var l = subLang(x.lang); counts[l.name] = (counts[l.name] || 0) + 1; subList.push({ url: x.url, l: l, n: counts[l.name], label: l.name + ' ' + counts[l.name] }); } });
+    function rank(x) { var i = first.indexOf(x.l.flag); return i < 0 ? 3 : i; }
+    subList.sort(function (p, q) { return rank(p) - rank(q) || p.l.name.localeCompare(q.l.name, 'es') || p.n - q.n; });
   }
   addSubs(s.subtitles);
   addons.filter(function (a) { return supports(a, 'subtitles', type, id); }).forEach(function (a) { ask(a, 'subtitles', type, id).then(function (r) { addSubs(r.subtitles); }).catch(function () {}); });
