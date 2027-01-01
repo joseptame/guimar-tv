@@ -10,10 +10,21 @@ body{background:var(--bg);color:var(--text);font:1.6rem/1.4 "LG Smart UI","Segoe
 #side>img{display:block;width:5.6rem;height:5.6rem;margin:0 auto 2.5rem;border-radius:.9rem;background:#fff}
 .nav{position:relative;width:5.2rem;height:5.2rem;margin:0 auto 1rem;padding:1.3rem;border-radius:1rem;border:.15rem solid transparent;color:var(--dim)}
 .nav svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.nav span{display:none;position:absolute;left:6.4rem;top:.7rem;padding:.6rem 1.4rem;border-radius:.7rem;background:#fff;color:#111;font-weight:600;white-space:nowrap}
-.nav:focus span{display:block}
+.nav span{display:none;white-space:nowrap}
+#brand{display:none;position:absolute;left:8.4rem;top:3rem;font-family:var(--head);font-stretch:condensed;font-size:2.8rem;text-transform:uppercase;letter-spacing:.1rem}
+.menu #side{width:26rem;background:#0d0d0d;box-shadow:2rem 0 5rem 1rem rgba(0,0,0,.8);animation:appear .15s}
+.menu #side>img{margin:0 0 2.5rem 1.2rem}
+.menu #brand{display:block}
+.menu .nav{width:23.6rem;margin:0 0 1rem 1.2rem}
+.menu .nav svg{width:2.3rem;height:2.3rem}
+.menu .nav span{display:block;position:absolute;left:5.6rem;top:0;line-height:4.9rem;font-size:1.9rem;font-weight:600}
+.over #main{z-index:5;background:none;pointer-events:none}
+.over #content{opacity:0}
+.over #side{pointer-events:auto}
+.hour{position:absolute;top:2.4rem;right:4rem;z-index:1;font-size:2.4rem;font-weight:600;text-shadow:0 0 .8rem #000,0 0 .3rem #000}
 .nav.on{color:var(--red);border-color:var(--red);background:rgba(217,48,37,.16)}
 .nav[data-view=settings]{position:absolute;bottom:1rem;left:1.4rem}
+.menu .nav[data-view=settings]{left:0}
 #content{position:absolute;top:0;left:8rem;right:0;bottom:0;overflow:hidden;padding:2.5rem 4rem 0}
 h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-stretch:condensed;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
 .bar{display:flex;align-items:center;height:5rem;margin-bottom:1.5rem}

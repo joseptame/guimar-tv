@@ -120,12 +120,19 @@ function follow(m, extra) {
 /* ---------- Capas y navegación con el mando ---------- */
 var mainLayer = document.getElementById('main'), content = document.getElementById('content');
 var layers = [{ el: mainLayer }], onReturn = null, onPreview = null, onType = null;
+// El menú se abre, por encima de la pantalla, mientras la selección está en él. «over»: hay una ficha delante.
+var side = document.getElementById('side');
+function menu() {
+  var open = side.contains(document.activeElement);
+  document.body.classList.toggle('menu', open); document.body.classList.toggle('over', open && layers.length > 1);
+}
+document.addEventListener('focusin', menu);
 function top_() { return layers[layers.length - 1]; }
 function push(el, onClose) { top_().last = document.activeElement; var t = document.getElementById('toast'); t.parentNode.insertBefore(el, t); layers.push({ el: el, onClose: onClose }); }
 function pop() {
   if (layers.length < 2) return;
   var l = layers.pop(); if (l.onClose) l.onClose();
-  l.el.parentNode.removeChild(l.el);
+  l.el.parentNode.removeChild(l.el); menu();
   var last = top_().last;
   if (top_().refresh) top_().refresh();
   if (layers.length === 1 && onReturn) onReturn();
@@ -182,8 +189,10 @@ function move(dir) {
   var l = top_(), cur = document.activeElement, next = l.el.contains(cur) ? beside(cur, dir) : undefined;
   if (next !== undefined) return focus(next);
   var all = [].slice.call(l.el.querySelectorAll('.f'));
+  if (dir === 'right' && side.contains(cur)) { // del menú se vuelve a donde se estaba
+    var body = l.el === mainLayer ? content : l.el; return focus(body.contains(l.left) ? l.left : body.querySelector('.f'));
+  }
   if (l.el.classList.contains('detail')) { // la ficha deja el menú a la vista: también se puede llegar a él
-    if (cur.closest('#side') && dir === 'right') return focus(l.el.contains(l.left) ? l.left : all[0]);
     all = [].slice.call(document.querySelectorAll('#side .f')).concat(all);
   }
   if (all.indexOf(cur) < 0) return focus(l.el.querySelector('.f'));
@@ -212,7 +221,7 @@ function move(dir) {
     var v = Math.max(0, d) + gap * 4 + off * 0.3;
     if (v < score) { score = v; best = e; }
   });
-  if (best && best.closest('#side') && !cur.closest('#side')) { l.left = cur; if (l.el !== mainLayer) best = document.querySelector('.nav.on') || best; }
+  if (best && best.closest('#side') && !cur.closest('#side')) { l.left = cur; best = document.querySelector('.nav.on') || best; }
   if (best) focus(best);
 }
 var ARROWS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
@@ -246,7 +255,7 @@ document.addEventListener('keydown', function (ev) {
   else if (k === 27 || k === 8 || k === 461) {
     ev.preventDefault();
     if (layers.length > 1) pop();
-    else if (!a || !a.closest('#side')) focus(document.querySelector('.nav.on'));
+    else if (!a || !a.closest('#side')) { l.left = a; focus(document.querySelector('.nav.on')); }
     else if (window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
   }
 });
@@ -459,7 +468,11 @@ var views = {
   home: function () {
     var my = ++request, art = h('img', 'billart'), bill = h('div', 'bill'), rows = h('div', 'rows'), timer, shown, followKey, pm, ready = false;
     art.alt = ''; art.onerror = function () { art.style.opacity = 0; }; art.onload = function () { art.style.opacity = 1; };
-    add(content, art, h('div', 'billshade'), bill, rows);
+    var hour = h('div', 'hour'); add(content, art, h('div', 'billshade'), bill, rows, hour);
+    (function tick() {
+      var d = new Date(), t = d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); if (hour.textContent !== t) hour.textContent = t;
+      setTimeout(function () { if (content.contains(hour)) tick(); }, 60000 - Date.now() % 60000 + 50); // justo al cambiar el minuto
+    })();
     function preview(m) {
       shown = m; clear(bill);
       var meta = h('div', 'meta'); if (m.imdbRating) add(meta, h('b', '', '★ ' + m.imdbRating));
@@ -733,6 +746,7 @@ function show(view, focusContent) {
   onReturn = onPreview = onType = null; clear(content); views[view]();
   // Inicio elige él mismo el foco cuando llega su primera fila.
   if (focusContent && view !== 'home') focus(content.querySelector('.f'));
+  menu();
 }
 [].forEach.call(document.querySelectorAll('.nav'), function (n) { n.tabIndex = -1; n.onclick = function () { while (layers.length > 1) pop(); show(n.dataset.view, true); if (!content.contains(document.activeElement)) focus(n); }; });
 
