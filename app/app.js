@@ -7,7 +7,7 @@ var DEFAULT_ADDONS = [
 ];
 var TYPES = { movie: 'Películas', series: 'Series', channel: 'Canales', tv: 'TV en directo', anime: 'Anime' };
 var NAMES = { Popular: 'Populares', New: 'Por año', Featured: 'Destacadas' };
-var GENRES = { Action: 'Acción', Adventure: 'Aventura', Animation: 'Animación', Biography: 'Biografía', Comedy: 'Comedia', Crime: 'Crimen', Documentary: 'Documental', Family: 'Familiar', Fantasy: 'Fantasía', History: 'Historia', Horror: 'Terror', Mystery: 'Misterio', 'Sci-Fi': 'Ciencia ficción', Sport: 'Deporte', Thriller: 'Suspense', War: 'Guerra' };
+var GENRES = { Action: 'Acción', Adventure: 'Aventura', Animation: 'Animación', Biography: 'Biografía', Comedy: 'Comedia', Crime: 'Crimen', Documentary: 'Documental', Family: 'Familiar', Fantasy: 'Fantasía', History: 'Historia', Horror: 'Terror', Mystery: 'Misterio', 'Sci-Fi': 'Ciencia ficción', Sport: 'Deporte', Thriller: 'Suspense', War: 'Bélico', 'Bélica': 'Bélico', 'Bélica y política': 'Bélico y política', Familia: 'Familiar' };
 
 /* ---------- Utilidades ---------- */
 function load(key, def) { try { return JSON.parse(localStorage.getItem('guimar.' + key)) || def; } catch (e) { return def; } }
@@ -57,6 +57,15 @@ function ask(a, resource, type, id, extra) {
   return getJSON(a.base + '/' + resource + '/' + encodeURIComponent(type) + '/' + encodeURIComponent(id) + (x ? '/' + x : '') + '.json');
 }
 function extras(c) { return c.extra || (c.extraSupported || []).map(function (n) { return { name: n, isRequired: (c.extraRequired || []).indexOf(n) >= 0 }; }); }
+// Busca en otro catálogo el género elegido, aunque allí se llame distinto (War, Bélica, Bélica y política).
+function sameGenre(want, opts) {
+  if (!want) return null;
+  function label(o) { return (GENRES[o] || o).toLowerCase(); }
+  function parts(t) { return t.split(' y '); }
+  var w = label(want);
+  return opts.filter(function (o) { return label(o) === w; })[0] ||
+    opts.filter(function (o) { return parts(label(o)).some(function (p) { return parts(w).indexOf(p) >= 0; }); })[0] || null;
+}
 function extraOf(c, n) { return extras(c).filter(function (e) { return e.name === n; })[0]; }
 function catalogs(type) {
   var out = [];
@@ -276,8 +285,9 @@ function grid(scroll, fetchPage, paged, empty) {
     if (busy || done) return; busy = true;
     fetchPage(count).then(function (metas) {
       if (my !== request) return;
-      var fresh = 0;
-      metas.forEach(function (m) { if (m && m.id && !seen[m.type + m.id]) { seen[m.type + m.id] = 1; fresh++; add(g, card(m)); } });
+      var fresh = 0, built = [];
+      metas.forEach(function (m) { if (m && m.id && !seen[m.type + m.id]) { seen[m.type + m.id] = 1; fresh++; var c = m.build ? m.build() : card(m); if (c.real) built.push(c); add(g, c); } });
+      if (built.length) findWatched(built);
       busy = false;
       if (paged && metas.length && !fresh && tries < 5) {
         // Página repetida: el addon pagina de 20 en 20 pero quita algún título. Se salta a la decena siguiente.
@@ -445,23 +455,35 @@ var views = {
         var types = []; catalogs().filter(browsable).forEach(function (x) { if (types.indexOf(x.c.type) < 0) types.push(x.c.type); });
         var order = Object.keys(TYPES);
         types.sort(function (a, b) { return (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99; });
-        return types.map(function (t) { return { label: TYPES[t] || t, sel: t === state.type, run: function () { state = { type: t, cat: 0, genre: null }; } }; });
+        return types.map(function (t) { return { label: TYPES[t] || t, sel: t === state.type, run: function () {
+          var i = 0, name = cat && catName(cat.c); // se queda en el mismo catálogo si también existe para este tipo
+          catalogs(t).filter(browsable).some(function (x, n) { if (cat && x.a === cat.a && catName(x.c) === name) { i = n; return true; } });
+          state = { type: t, cat: i, genre: state.genre, year: state.year, order: state.order };
+        } }; });
       });
       if (!cat) { request++; clear(scroll); add(scroll, h('div', 'msg', 'Ningún addon ofrece catálogos de este tipo. Revisa Ajustes.')); return; }
       var g = extraOf(cat.c, 'genre'), opts = (g && g.options) || cat.c.genres || [];
-      if (g && g.isRequired && !state.genre) state.genre = opts[0];
+      var years = opts.length && /^\d{4}$/.test(opts[0]), genre = years ? (opts.indexOf(state.year) >= 0 ? state.year : null) : sameGenre(state.genre, opts);
+      if (g && g.isRequired && !genre) genre = opts[0];
       filter(catName(cat.c), function () {
         return cats.map(function (x, i) {
           var twin = cats.some(function (y) { return y !== x && catName(y.c) === catName(x.c); });
-          return { label: catName(x.c), note: twin ? x.a.m.name : '', sel: x === cat, run: function () { state.cat = i; state.genre = null; } };
+          return { label: catName(x.c), note: twin ? x.a.m.name : '', sel: x === cat, run: function () { state.cat = i;
+            var e = extraOf(x.c, 'genre'), o = (e && e.options) || x.c.genres || [];
+            if (state.genre && !/^\d{4}$/.test(o[0] || '') && !sameGenre(state.genre, o)) toast(catName(x.c) + (o.length ? ' no tiene el género ' + (GENRES[state.genre] || state.genre) : ' no permite filtrar por género'));
+          } };
         });
       });
-      if (opts.length) filter(GENRES[state.genre] || state.genre || 'Género', function () {
-        var all = opts.map(function (o) { return { label: GENRES[o] || o, sel: o === state.genre, run: function () { state.genre = o; } }; });
-        return g && g.isRequired ? all : [{ label: 'Todos', sel: !state.genre, run: function () { state.genre = null; } }].concat(all);
+      if (opts.length) filter(GENRES[genre] || genre || 'Género', function () {
+        var all = opts.map(function (o) { return { label: GENRES[o] || o, sel: o === genre, run: function () { state[years ? 'year' : 'genre'] = o; } }; });
+        return g && g.isRequired ? all : [{ label: 'Todos', sel: !genre, run: function () { state[years ? 'year' : 'genre'] = null; } }].concat(all);
       });
-      var genre = state.genre, type = state.type;
-      grid(scroll, function (skip) { return ask(cat.a, 'catalog', type, cat.c.id, { genre: genre, skip: skip || null }).then(function (r) { return r.metas || []; }); },
+      var type = state.type, rated = ratedQuery(catName(cat.c), type, years ? null : genre, years ? genre : null), byRate = rated && state.order === 'rating';
+      if (rated) filter(byRate ? 'Mejor puntuación' : 'Ordenar', function () {
+        return [{ label: 'Orden del catálogo', sel: !byRate, run: function () { state.order = null; } }, { label: 'Mejor puntuación', sel: byRate, run: function () { state.order = 'rating'; } }];
+      });
+      if (byRate) grid(scroll, ratedPages(rated), true, 'No hay títulos con suficientes votos para este filtro.');
+      else grid(scroll, function (skip) { return ask(cat.a, 'catalog', type, cat.c.id, { genre: genre, skip: skip || null }).then(function (r) { return r.metas || []; }); },
         !!extraOf(cat.c, 'skip'), 'Este catálogo está vacío.');
       if (focusIndex != null) focus(bar.children[focusIndex]);
     }
@@ -629,22 +651,53 @@ function imdbOf(kind, id) {
     all[key] = r.imdb_id; save('ids', all); return r.imdb_id;
   });
 }
-function relatedRow(title, list, kind, here) {
-  var row = h('div', 'hrow'), ids = load('ids', {});
-  var cards = list.map(function (t) {
-    var m = { id: t.id === here.id ? here.imdb : ids[kind + t.id] || 'tmdb:' + t.id, type: kind === 'movie' ? 'movie' : 'series', name: t.title || t.name, poster: 'https://image.tmdb.org/t/p/w342' + t.poster_path, imdbRating: t.vote_average ? t.vote_average.toFixed(1) : '', releaseInfo: (t.release_date || t.first_air_date || '').slice(0, 4) };
-    var c = card(m), hold = c.hold, same = t.id === here.id;
-    function real() { return /^tt/.test(m.id) ? Promise.resolve() : imdbOf(kind, t.id).then(function (id) { m.id = id; }); }
-    c.onclick = function () { if (!same) real().then(function () { if (document.contains(c)) detail(Object.assign({}, m)); }).catch(function () { toast('Esta ficha no está disponible'); }); };
-    if (hold) c.hold = same ? null : function () { real().then(hold).catch(function () { toast('No se ha podido marcar'); }); };
-    if (same) c.classList.add('here');
-    add(c, h('div', 'sub' + (same ? '' : ' year'), same ? 'Estás aquí' : m.releaseInfo)); c.real = real;
-    return add(row, c), c;
-  });
-  // Hace falta el identificador real para saber cuáles están vistas; de cuatro en cuatro para no cargar la tele.
-  var n = 0; function next() { var c = cards[n++]; if (!c || !document.contains(c)) return; c.real().then(ticks).catch(function () {}).then(next); }
+function tmdbCard(t, kind, here) {
+  var ids = load('ids', {}), same = !!here && t.id === here.id;
+  var m = { id: same ? here.imdb : ids[kind + t.id] || 'tmdb:' + t.id, type: kind === 'movie' ? 'movie' : 'series', name: t.title || t.name, poster: 'https://image.tmdb.org/t/p/w342' + t.poster_path, imdbRating: t.vote_average ? t.vote_average.toFixed(1) : '', releaseInfo: (t.release_date || t.first_air_date || '').slice(0, 4) };
+  var c = card(m), hold = c.hold;
+  c.real = function () { return /^tt/.test(m.id) ? Promise.resolve() : imdbOf(kind, t.id).then(function (id) { m.id = id; }); };
+  c.onclick = function () { if (!same) c.real().then(function () { if (document.contains(c)) detail(Object.assign({}, m)); }).catch(function () { toast('Esta ficha no está disponible'); }); };
+  if (hold) c.hold = same ? null : function () { c.real().then(hold).catch(function () { toast('No se ha podido marcar'); }); };
+  if (same) c.classList.add('here');
+  return add(c, h('div', 'sub' + (same ? '' : ' year'), same ? 'Estás aquí' : m.releaseInfo));
+}
+// Hace falta el identificador real para saber cuáles están vistas; de cuatro en cuatro para no cargar la tele.
+function findWatched(cards) {
+  var n = 0; function next() { var c = cards[n++]; if (!c || !document.contains(c)) return; c.real().then(function () { if (n >= cards.length || n % 8 === 0) ticks(); }).catch(function () {}).then(next); }
   setTimeout(function () { for (var i = 0; i < 4; i++) next(); }, 300);
+}
+function relatedRow(title, list, kind, here) {
+  var row = h('div', 'hrow'), cards = list.map(function (t) { var c = tmdbCard(t, kind, here); add(row, c); return c; });
+  findWatched(cards);
   return add(h('div', 'related'), heading(title), row);
+}
+
+/* ---------- Orden por puntuación ---------- */
+// Los addons no saben ordenar: se pide a TMDB el mismo filtro (plataforma, género, año), ya ordenado por nota.
+var PLATFORMS = { Netflix: '8', 'Prime Video': '119', 'Disney+': '337', 'HBO Max': '1899', 'Movistar Plus+': '2241|149', 'Apple TV+': '350', SkyShowtime: '1773', Filmin: '63|64' };
+var TMDB_GENRES = {
+  movie: { 'Acción': 28, Aventura: 12, 'Animación': 16, Comedia: 35, Crimen: 80, Documental: 99, Drama: 18, Familia: 10751, 'Fantasía': 14, Historia: 36, Terror: 27, 'Música': 10402, Misterio: 9648, Romance: 10749, 'Ciencia ficción': 878, Suspense: 53, 'Bélica': 10752, Western: 37 },
+  tv: { 'Acción y aventura': 10759, 'Animación': 16, Comedia: 35, Crimen: 80, Documental: 99, Drama: 18, Familia: 10751, Infantil: 10762, Misterio: 9648, Reality: 10764, 'Ciencia ficción y fantasía': 10765, Telenovela: 10766, 'Bélica y política': 10768, Western: 37 }
+};
+function ratedQuery(name, type, genre, year) { // null si ese filtro no se puede ordenar
+  var kind = type === 'movie' ? 'movie' : type === 'series' ? 'tv' : null, date = kind === 'movie' ? 'primary_release_date' : 'first_air_date';
+  if (!kind || !tmdbKey()) return null;
+  var q = { language: 'es-ES', sort_by: 'vote_average.desc', 'vote_count.gte': kind === 'movie' ? 300 : 150 }, ago = new Date();
+  if (PLATFORMS[name]) { q.with_watch_providers = PLATFORMS[name]; q.watch_region = 'ES'; q.with_watch_monetization_types = 'flatrate'; q['vote_count.gte'] = 100; }
+  else if (name === 'Novedades') { q[date + '.lte'] = ago.toISOString().slice(0, 10); ago.setMonth(ago.getMonth() - 6); q[date + '.gte'] = ago.toISOString().slice(0, 10); q['vote_count.gte'] = 50; }
+  else if (['Populares', 'Destacadas', 'Por año'].indexOf(name) < 0) return null;
+  if (year) { q[date + '.gte'] = year + '-01-01'; q[date + '.lte'] = year + '-12-31'; q['vote_count.gte'] = 100; }
+  if (genre) { var g = sameGenre(genre, Object.keys(TMDB_GENRES[kind])); if (!g) return null; q.with_genres = TMDB_GENRES[kind][g]; }
+  return { kind: kind, q: q };
+}
+function ratedPages(r) {
+  var page = 0;
+  return function () {
+    return tmdb('discover/' + r.kind, Object.assign({}, r.q, { page: page + 1 })).then(function (x) {
+      page++;
+      return (x.results || []).filter(function (t) { return t.poster_path; }).map(function (t) { return { id: 'tmdb:' + t.id, type: r.kind, build: function () { return tmdbCard(t, r.kind); } }; });
+    });
+  };
 }
 function related(box, x, m) {
   var r = x.more; if (!r) return;
