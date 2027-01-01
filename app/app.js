@@ -1913,11 +1913,18 @@ function play(s, type, id, title, meta, ep, addon) {
   function trackKey(tr) { return (meta ? meta.id : id) + '|' + [].map.call(tr, function (t) { return t.language; }).join(); }
   function mainSub(x) { return ['es', 'mx', 'gb'].indexOf(x.l.flag) >= 0; }
   function subRow(x) { return { label: x.label, note: x.note, flag: x.l.flag, code: x.l.code, sel: x === chosen, run: function () { subtitles(x); } }; }
+  // De cada idioma: los de dentro del archivo, los 2 que mejor encajan y el que esté puesto. El resto, en «Ver todos».
+  function subRows(all) {
+    var n = 0, some = all.filter(function (x) { return x.inner != null || ++n <= 2 || x === chosen; });
+    if (all.length - some.length < 2) return all.map(subRow);
+    return some.map(subRow).concat({ label: 'Ver todos', note: all.length + ' en ' + all[0].l.name, run: function () { pane(all[0].l.name, all.map(subRow)); } });
+  }
+  function byLang(list) { var names = []; list.forEach(function (x) { if (names.indexOf(x.l.name) < 0) names.push(x.l.name); }); return [].concat.apply([], names.map(function (n) { return subRows(list.filter(function (x) { return x.l.name === n; })); })); }
   function others() { var seen = {}; return subList.filter(function (x) { return !mainSub(x) && !seen[x.l.name] && (seen[x.l.name] = true); }); }
   function otherSubs() {
     pane('Otros idiomas', others().map(function (o) {
       var all = subList.filter(function (x) { return x.l.name === o.l.name; });
-      return { label: o.l.name, flag: o.l.flag, code: o.l.code, note: all.length > 1 ? all.length + ' subtítulos' : '', sel: all.indexOf(chosen) >= 0, run: function () { if (all.length === 1) subtitles(o); else pane(o.l.name, all.map(subRow)); } };
+      return { label: o.l.name, flag: o.l.flag, code: o.l.code, note: all.length > 1 ? all.length + ' subtítulos' : '', sel: all.indexOf(chosen) >= 0, run: function () { if (all.length === 1) subtitles(o); else pane(o.l.name, subRows(all)); } };
     }));
   }
   function audioSubs() {
@@ -1933,7 +1940,7 @@ function play(s, type, id, title, meta, ep, addon) {
         var all = load('tracks', {}), keys = Object.keys(all); if (keys.length > 200) delete all[keys[0]];
         all[trackKey(tr)] = i; save('tracks', all);
       } };
-    }), { head: 'Subtítulos' }, { label: 'Desactivados', sel: !chosen, run: function () { subtitles(null); } }, subList.filter(mainSub).map(subRow), others().length ? { label: 'Otros idiomas', note: others().length + ' idiomas' + (chosen && !mainSub(chosen) ? ' · puesto: ' + chosen.label : ''), sel: !!chosen && !mainSub(chosen), run: otherSubs } : [], { label: 'Aspecto y sincronización', note: 'Tamaño, color, fondo y tiempo', run: subLook }));
+    }), { head: 'Subtítulos' }, { label: 'Desactivados', sel: !chosen, run: function () { subtitles(null); } }, byLang(subList.filter(mainSub)), others().length ? { label: 'Otros idiomas', note: others().length + ' idiomas' + (chosen && !mainSub(chosen) ? ' · puesto: ' + chosen.label : ''), sel: !!chosen && !mainSub(chosen), run: otherSubs } : [], { label: 'Aspecto y sincronización', note: 'Tamaño, color, fondo y tiempo', run: subLook }));
   }
   function num(x) { return x.episode || x.number || 0; }
   function episodeList(season) {
