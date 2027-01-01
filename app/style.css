@@ -83,10 +83,9 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .msg{padding:3rem 0;color:var(--dim);max-width:70rem}
 .detail{left:8rem;width:calc(100vw - 8rem)}
 .page{position:absolute;top:0;left:0;right:0;bottom:0;overflow-y:auto;padding:0 4rem 6rem}
-.back,.shade{position:absolute;top:0;left:0;width:100%;height:54rem}
+.back,.shade{position:absolute;top:0;left:0;width:100%;height:100vh}
 .back{object-fit:cover;object-position:center 20%}
-.shade{background:linear-gradient(rgba(10,10,10,.5),rgba(10,10,10,.72) 60%,#0a0a0a 98%)}
-.shade{height:54.3rem}
+.shade{height:calc(100vh + .3rem);background:linear-gradient(90deg,rgba(10,10,10,.55),rgba(10,10,10,.1) 75%),linear-gradient(rgba(10,10,10,.3),rgba(10,10,10,.5) 45%,rgba(10,10,10,.82) 75%,#0a0a0a 98%)}
 .hero{position:relative;display:flex;align-items:flex-start;min-height:44rem;padding-top:4rem;margin-bottom:4rem}
 .art{flex:none;width:27rem;height:40.5rem;margin-right:4rem;border-radius:.9rem;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:0 1rem 4rem #000}
 .art img{width:100%;height:100%;object-fit:cover}
@@ -459,3 +458,4 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .android,.android body,.player.through{background:transparent}
 .behind{visibility:hidden!important}
 .behind *{visibility:inherit!important}
+.info .kind,.info .meta,.info .desc,.person{text-shadow:0 .1rem .4rem rgba(0,0,0,.85)}
