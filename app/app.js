@@ -742,12 +742,127 @@ function tmdbSettings(s, again) {
   }
   add(s, h('p', 'legal', 'Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.'));
 }
+/* ---------- Siguiendo y visto, desde Stremio ---------- */
+// Stremio guarda los capítulos vistos comprimidos (zlib) y la LG no trae con qué abrirlos: esto es lo mínimo para leerlos.
+function inflate(d) {
+  var pos = 2, bit = 0, held = 0, out = [], LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  function bits(n) { while (bit < n) { if (pos >= d.length) throw new Error('zlib'); held |= d[pos++] << bit; bit += 8; } var v = held & ((1 << n) - 1); held >>>= n; bit -= n; return v; }
+  function tree(lens) {
+    var count = [], at = [0, 0], syms = [], i; for (i = 0; i < 16; i++) count[i] = 0;
+    lens.forEach(function (l) { count[l]++; }); count[0] = 0; for (i = 1; i < 15; i++) at[i + 1] = at[i] + count[i];
+    lens.forEach(function (l, s) { if (l) syms[at[l]++] = s; }); return { count: count, syms: syms };
+  }
+  function read(t) { var code = 0, first = 0, index = 0; for (var l = 1; l < 16; l++) { code |= bits(1); var c = t.count[l]; if (code - c < first) return t.syms[index + code - first]; index += c; first = (first + c) << 1; code <<= 1; } throw new Error('zlib'); }
+  function fill(n, v) { var a = []; while (n--) a.push(v); return a; }
+  for (var last = 0; !last;) {
+    last = bits(1); var kind = bits(2), lit, dist;
+    if (kind === 0) { held = bit = 0; var n = d[pos] | d[pos + 1] << 8; pos += 4; while (n--) out.push(d[pos++]); continue; }
+    if (kind === 3) throw new Error('zlib');
+    if (kind === 1) { lit = tree(fill(144, 8).concat(fill(112, 9), fill(24, 7), fill(8, 8))); dist = tree(fill(30, 5)); }
+    else {
+      var hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, cl = fill(19, 0), lens = [];
+      for (var i = 0; i < hc; i++) cl[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3);
+      cl = tree(cl);
+      while (lens.length < hl + hd) { var s = read(cl); if (s < 16) lens.push(s); else lens = lens.concat(s === 16 ? fill(3 + bits(2), lens[lens.length - 1]) : s === 17 ? fill(3 + bits(3), 0) : fill(11 + bits(7), 0)); }
+      lit = tree(lens.slice(0, hl)); dist = tree(lens.slice(hl));
+    }
+    for (var c; (c = read(lit)) !== 256;) {
+      if (c < 256) { out.push(c); continue; }
+      c -= 257; var len = LB[c] + (c < 8 || c === 28 ? 0 : bits((c >> 2) - 1)), e = read(dist), back = DB[e] + (e < 4 ? 0 : bits((e >> 1) - 1));
+      if (back > out.length) throw new Error('zlib');
+      while (len--) out.push(out[out.length - back]);
+    }
+  }
+  return out;
+}
+// «último visto:cuántos:bits»: cada bit es un capítulo, en el orden de la serie. Si la lista ha crecido, el último visto sirve de referencia.
+function seenEpisodes(text, videos) {
+  var p = String(text || '').split(':'); if (p.length < 3) return [];
+  var raw = atob(p.pop()), len = +p.pop(), anchor = p.join(':'), d = [];
+  for (var i = 0; i < raw.length; i++) d.push(raw.charCodeAt(i));
+  var b = inflate(d), num = function (v) { return v.episode || v.number || 0; };
+  var all = videos.slice().sort(function (x, y) { return (x.season || 0) - (y.season || 0) || num(x) - num(y) || epDate(x) - epDate(y); });
+  var at = all.map(function (v) { return v.id; }).indexOf(anchor); if (at < 0) return [];
+  var shift = len - at - 1;
+  return all.filter(function (v, n) { n += shift; return n >= 0 && (b[n >> 3] >> (n % 8)) & 1; });
+}
+// Solo lee de la cuenta. Lo que ya hay en Guimar manda: únicamente se añade lo que falta.
+function stremioLibrary(authKey, want, live, tell) {
+  return request_('https://api.strem.io/api/datastoreGet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ authKey: authKey, collection: 'libraryItem', ids: [], all: true }) }, 30000).then(function (r) {
+    var list = JSON.parse(r.text).result; if (!Array.isArray(list)) throw new Error('biblioteca');
+    var mine = load('watched', {}), fresh = [], seen = {}, spots = {}, missed = 0, films = 0, n = 0;
+    function when(x) { return Date.parse((x.state || {}).lastWatched || x._mtime || '') || 0; }
+    list = list.filter(function (x) { return x && x._id && x.name && x.state && (x.type === 'movie' || x.type === 'series'); }).sort(function (a, b) { return when(b) - when(a); });
+    var jobs = list.map(function (x) {
+      var s = x.state, t = Math.floor((s.timeOffset || 0) / 1000), d = Math.floor((s.duration || 0) / 1000), movie = x.type === 'movie', over = d > 0 && t >= d * 0.95;
+      var j = { x: x, movie: movie, t: t > 10 && !over ? t : 0, d: d, over: over, follow: !x.removed || (x.temp && s.timeOffset > 0) };
+      if (movie) {
+        j.done = !j.t && (over || s.timesWatched > 0);
+        if (want.seen && j.done) seen[x._id] = 1;
+        if (want.seen && j.t) spots[x._id] = j.t;
+        if (j.done || mine[x._id]) j.follow = false;
+      } else if (!j.follow && !(want.seen && x.temp && s.watched)) return null;
+      if (!want.list || followed(x._id)) j.follow = false;
+      if (movie) return j.follow ? j : null;
+      return j.follow || want.seen ? j : null;
+    }).filter(Boolean);
+    var total = jobs.length;
+    function one(j, order) {
+      var x = j.x, m = { id: x._id, type: x.type, name: x.name, poster: x.poster || undefined }, rec = {};
+      function keep(y) { if (j.follow) fresh[order] = Object.assign(slim(Object.assign({}, y, { id: m.id, type: m.type, name: y.name || m.name, poster: y.esPoster || y.poster || m.poster })), rec); }
+      if (j.movie) {
+        if (want.seen && j.t) rec = { video: m.id, t: j.t, d: j.d };
+        if (++films > 60) { keep(m); return Promise.resolve(); } // las más antiguas completan sus datos al abrirlas
+      }
+      var base = !j.movie && /^tt\d+$/.test(m.id) ? getJSON('https://v3-cinemeta.strem.io/meta/series/' + m.id + '.json').then(function (r) { return r.meta.videos || []; }).catch(function () { return []; }) : Promise.resolve([]);
+      return Promise.all([details(m).catch(function () { return m; }), base]).then(function (two) {
+        var y = two[0], here = y.videos || [], s = x.state; delete metaCache[m.type + m.id]; // son muchas fichas para la memoria de la tele
+        if (!j.movie && want.seen) {
+          if (!here.length) here = two[1];
+          var got = []; try { got = seenEpisodes(s.watched, two[1]); if (!got.length) got = seenEpisodes(s.watched, here); } catch (e) { got = []; }
+          if (s.watched && !got.length) missed++;
+          var num = function (v) { return v.episode || v.number || 0; }, same = function (v) { return here.filter(function (w) { return w.id === v.id; })[0] || here.filter(function (w) { return w.season === v.season && num(w) === num(v); })[0] || v; };
+          got = got.map(same); got.forEach(function (v) { seen[v.id] = 1; });
+          var show = { videos: here }, cur = here.concat(two[1]).filter(function (v) { return v.id === s.video_id; })[0]; cur = cur && same(cur);
+          if (cur && j.over) seen[cur.id] = 1;
+          var t = cur && !seen[cur.id] ? j.t : 0;
+          if (!cur) { got.sort(function (a, b) { return a.season - b.season || num(a) - num(b); }); cur = got[got.length - 1]; }
+          if (cur) {
+            var go = { id: cur.id, ep: 'T' + cur.season + ' E' + num(cur) }, next;
+            while ((seen[go.id] || mine[go.id]) && (next = nextOf(show, go.id))) go = next;
+            if (t) spots[go.id] = t;
+            rec = { video: go.id, ep: go.ep, t: t, d: t ? j.d : 0 };
+          }
+        }
+        keep(Object.assign({}, y, { videos: undefined }));
+      });
+    }
+    function worker() { if (!live() || !jobs.length) return Promise.resolve(); var j = jobs.shift(), order = n++; tell('Preparando tu lista: ' + (order + 1) + ' de ' + total + '…'); return one(j, order).catch(function () { missed++; }).then(worker); }
+    return Promise.all([worker(), worker(), worker(), worker()]).then(function () {
+      if (!live()) return null;
+      var lib = load('library', []), w = load('watched', {}), p = load('progress', {}), added = 0, count = 0;
+      fresh = fresh.filter(function (m) { return m && !lib.some(function (o) { return o.id === m.id; }); });
+      lib = lib.concat(fresh).slice(0, 300); added = fresh.filter(function (m) { return lib.indexOf(m) >= 0; }).length;
+      Object.keys(seen).forEach(function (k) { if (!w[k]) { w[k] = 1; count++; } });
+      var room = 200 - Object.keys(p).length; Object.keys(spots).forEach(function (k) { if (room > 0 && !p[k] && !w[k] && !lib.some(function (o) { return o.video === k && fresh.indexOf(o) < 0; })) { p[k] = spots[k]; room--; } });
+      save('library', lib); save('watched', w); save('progress', p);
+      return { added: added, seen: count, missed: missed };
+    });
+  });
+}
 function importQR(done) {
+  var want = { addons: true, list: true, seen: true }, picks = h('div', 'pills');
+  [['addons', 'Addons'], ['list', 'Siguiendo'], ['seen', 'Visto y por dónde vas']].forEach(function (x) {
+    var b = focusable('div', 'pill on', x[1], function () {
+      if (want[x[0]] && Object.keys(want).filter(function (k) { return want[k]; }).length === 1) return toast('Deja al menos una cosa marcada');
+      want[x[0]] = !want[x[0]]; b.classList.toggle('on', want[x[0]]);
+    }); add(picks, b);
+  });
   var el = h('div', 'pane wide need'), box = h('div', 'qr'), state = h('p', 'qrstate', 'Preparando el código…'), again = focusable('div', 'btn', 'Generar otro código', start);
   var closed = false, timer, round = 0;
-  add(el, h('h2', '', 'Traer los addons de Stremio'), box,
+  add(el, h('h2', '', 'Traer de Stremio'), picks, box,
     h('p', '', '1. Escanea el código con la cámara del móvil.'), h('p', '', '2. Entra en tu cuenta de Stremio y acepta.'),
-    h('p', '', '3. Guimar añadirá aquí todos los addons de esa cuenta.'), state, again, focusable('div', 'btn', 'Cancelar', pop));
+    h('p', '', '3. Guimar copiará aquí lo que hayas marcado. En tu cuenta no cambia nada.'), state, again, focusable('div', 'btn', 'Cancelar', pop));
   push(el, function () { closed = true; clearTimeout(timer); });
   focus(again); start();
   function start() {
@@ -772,22 +887,32 @@ function importQR(done) {
     }).catch(function () { if (live()) state.textContent = 'No se ha podido conectar con Stremio. Prueba a generar otro código.'; });
   }
   function bring(authKey, live) {
+    var got = [], fail = [], ask_ = Object.assign({}, want); picks.style.display = 'none'; // ya no se puede cambiar
+    function say(n, one, many) { if (n) got.push(n + ' ' + (n === 1 ? one : many)); }
+    (ask_.addons ? bringAddons(authKey, live).then(function (n) { say(n, 'addon', 'addons'); }, function () { fail.push('los addons'); }) : Promise.resolve()).then(function () {
+      if (!live() || !(ask_.list || ask_.seen)) return;
+      state.textContent = 'Leyendo tu biblioteca…';
+      return stremioLibrary(authKey, ask_, live, function (t) { if (live()) state.textContent = t; }).then(function (r) {
+        if (!r) return; say(r.added, 'título en Siguiendo', 'títulos en Siguiendo'); say(r.seen, 'visto', 'vistos');
+        if (r.missed) fail.push('los capítulos vistos de ' + r.missed + (r.missed === 1 ? ' serie' : ' series'));
+      }, function () { fail.push('tu biblioteca'); });
+    }).then(function () {
+      if (!live()) return;
+      if (fail.length && !got.length) { picks.style.display = ''; state.textContent = 'No se ha podido traer ' + fail.join(' ni ') + '. Prueba a generar otro código.'; return; }
+      pop(); done();
+      toast((got.length ? 'Añadido: ' + got.join(', ') + '.' : 'Ya lo tenías todo.') + (fail.length ? ' Ha faltado: ' + fail.join(' y ') + '.' : ''), !fail.length);
+    });
+  }
+  function bringAddons(authKey, live) {
     state.textContent = 'Importando tus addons…';
-    fetch('https://api.strem.io/api/addonCollectionGet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'AddonCollectionGet', authKey: authKey, update: true }) })
-      .then(function (r) { return r.json(); }).then(function (r) {
-        if (!live()) return;
-        var old = load('addons', DEFAULT_ADDONS);
-        var theirs = r.result.addons.map(function (a) { return a.transportUrl || ''; }).filter(function (u, i, all) {
-          return /^https?:\/\/.+\/manifest\.json/.test(u) && !/^https?:\/\/(127\.|localhost|\[::1\])/.test(u) && all.indexOf(u) === i;
-        });
-        var fresh = theirs.filter(function (u) { return old.indexOf(u) < 0; }).length;
-        save('addons', theirs.concat(old.filter(function (u) { return theirs.indexOf(u) < 0; })));
-        return loadAddons().then(function () {
-          if (!live()) return;
-          pop(); done();
-          toast(fresh ? (fresh === 1 ? 'Se ha añadido 1 addon' : 'Se han añadido ' + fresh + ' addons') : 'Ya tenías todos los addons de esa cuenta', true);
-        });
-      }).catch(function () { if (live()) state.textContent = 'Stremio no ha devuelto tus addons. Prueba a generar otro código.'; });
+    return request_('https://api.strem.io/api/addonCollectionGet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'AddonCollectionGet', authKey: authKey, update: true }) }, 20000).then(function (r) {
+      if (!live()) return 0;
+      var old = load('addons', DEFAULT_ADDONS), theirs = JSON.parse(r.text).result.addons.map(function (a) { return a.transportUrl || ''; }).filter(function (u, i, all) {
+        return /^https?:\/\/.+\/manifest\.json/.test(u) && !/^https?:\/\/(127\.|localhost|\[::1\])/.test(u) && all.indexOf(u) === i;
+      });
+      save('addons', theirs.concat(old.filter(function (u) { return theirs.indexOf(u) < 0; })));
+      return loadAddons().then(function () { return theirs.filter(function (u) { return old.indexOf(u) < 0; }).length; });
+    });
   }
 }
 function gives(a) { // qué aporta cada addon, en palabras
