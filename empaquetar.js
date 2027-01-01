@@ -48,6 +48,7 @@ fs.mkdirSync(path.join(__dirname, 'docs'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, 'docs/guimar.json'), bundle);
 fs.writeFileSync(path.join(__dirname, 'docs/version.json'), JSON.stringify({ version }));
 fs.writeFileSync(path.join(__dirname, 'docs/.nojekyll'), '');
+fs.copyFileSync(path.join(__dirname, 'app/trailer.html'), path.join(__dirname, 'docs/trailer.html')); // la tele lo abre desde aquí
 
 const data = {}; let size = 0;
 const tvPage = page.replace(body, () => '<div id="app">' + body + '</div>').replace('<script src="app.js"></script>', '<script src="arranque.js"></script>');

@@ -1026,18 +1026,41 @@ function trailerOf(x) {
   var t = (x.trailerStreams || []).map(function (i) { return i.ytId; }).concat((x.trailers || []).map(function (i) { return i.source; }));
   return t.filter(function (i) { return /^[\w-]{11}$/.test(i || ''); })[0];
 }
+// App de YouTube de la tele: solo si el tráiler no se puede ver dentro de Guimar.
+function youtubeApp(yt) {
+  if (!window.PalmServiceBridge) return toast('Este tráiler no se puede reproducir');
+  var b = new window.PalmServiceBridge();
+  b.onservicecallback = function (r) { try { if (!JSON.parse(r).returnValue) throw 0; } catch (e) { toast('No se ha podido abrir YouTube en la tele'); } };
+  b.call('luna://com.webos.applicationManager/launch', JSON.stringify({ id: 'youtube.leanback.v4', params: { contentTarget: 'https://www.youtube.com/tv?v=' + yt } }));
+}
+var noEmbed = false; // esta tele no puede con el reproductor incrustado: no se vuelve a esperar
 function trailer(yt, name) {
-  // En la tele se abre la app de YouTube; en el PC, un reproductor incrustado.
-  if (window.PalmServiceBridge) {
-    var b = new window.PalmServiceBridge();
-    b.onservicecallback = function (r) { try { if (!JSON.parse(r).returnValue) throw 0; } catch (e) { toast('No se ha podido abrir YouTube en la tele'); } };
-    return b.call('luna://com.webos.applicationManager/launch', JSON.stringify({ id: 'youtube.leanback.v4', params: { contentTarget: 'https://www.youtube.com/tv?v=' + yt } }));
-  }
-  var el = h('div', 'layer player'), f = h('iframe', 'yt');
-  f.allow = 'autoplay; encrypted-media; fullscreen'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.title = 'Tráiler de ' + name;
-  f.src = 'https://www.youtube-nocookie.com/embed/' + yt + '?autoplay=1&rel=0&hl=es';
+  if (noEmbed) return youtubeApp(yt);
+  var el = h('div', 'layer player'), f = h('iframe', 'yt'), status = h('div', 'status', 'Cargando tráiler…'), over = false, timer, hideTimer;
   var close = focusable('div', 'btn ytclose', 'Cerrar tráiler', pop);
-  push(add(el, f, close)); focus(close);
+  function wake() { close.style.opacity = 1; clearTimeout(hideTimer); hideTimer = setTimeout(function () { close.style.opacity = 0; }, 4000); }
+  function fail(always) { if (over) return; if (always) noEmbed = true; pop(); youtubeApp(yt); }
+  function heard(ev) {
+    var d = ev.data; if (over || ev.source !== f.contentWindow || !d || !d.guimar) return;
+    if (d.guimar === 'error') fail(false); // por ejemplo, el dueño no permite incrustarlo
+    else if (d.guimar === 'state') {
+      if (d.value === 1 || d.value === 3) { clearTimeout(timer); status.style.display = 'none'; }
+      if (d.value === 0) pop();
+    }
+  }
+  function tell(m) { if (f.contentWindow) f.contentWindow.postMessage(m, '*'); }
+  f.allow = 'autoplay; encrypted-media'; f.title = 'Tráiler de ' + name;
+  f.src = (window.GUIMAR_URL || '') + 'trailer.html#' + yt;
+  window.addEventListener('message', heard);
+  push(add(el, f, h('div', 'ytcover'), status, close), function () { over = true; clearTimeout(timer); clearTimeout(hideTimer); window.removeEventListener('message', heard); });
+  top_().onKey = function (k) {
+    wake();
+    if (k === 13 || k === 415 || k === 19) { tell({ cmd: 'toggle' }); return true; }
+    if (k === 37 || k === 39) { tell({ cmd: 'seek', by: k === 37 ? -10 : 10 }); return true; }
+    return k === 38 || k === 40;
+  };
+  el.onmousemove = wake; focus(close); wake();
+  timer = setTimeout(function () { fail(true); }, 12000);
 }
 
 /* ---------- Reproductor ---------- */
