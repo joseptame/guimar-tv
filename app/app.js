@@ -673,29 +673,95 @@ function syncRedraw() {
   if (layers.length > 1 || !onReturn) return; var cur = document.activeElement, id = content.contains(cur) && cur.meta && cur.meta.id; onReturn();
   if (id) setTimeout(function () { if (layers.length > 1 || document.activeElement !== document.body) return; focus([].filter.call(content.querySelectorAll('.card'), function (c) { return c.meta && c.meta.id === id; })[0] || content.querySelector('.f')); }, 60);
 }
+// ---- Dispositivos de la lista. Cada uno tiene su llave: así el código nuevo solo lo pueden leer los que siguen dentro.
+var EC = { name: 'ECDH', namedCurve: 'P-256' }, syncMe = null, syncRecent = null;
+function syncNewCode(n) { var bytes = crypto.getRandomValues(new Uint8Array(n)), s = ''; [].forEach.call(bytes, function (b) { s += SYNC_ABC[b & 31]; }); return s; }
+function syncDevice() {
+  var d = load('device', null); if (d) return Promise.resolve(d); if (syncMe) return syncMe;
+  var kind = shell ? 'Android TV' : /web0s|webos/i.test(navigator.userAgent) ? 'LG' : 'Ordenador'; d = { id: syncNewCode(10), kind: kind, name: kind };
+  return syncMe = Promise.resolve().then(function () { return crypto.subtle.generateKey(EC, true, ['deriveKey']); }).then(function (k) {
+    return Promise.all([crypto.subtle.exportKey('jwk', k.publicKey), crypto.subtle.exportKey('jwk', k.privateKey)]);
+  }).then(function (j) { d.pub = { x: j[0].x, y: j[0].y }; d.key = j[1].d; }, function () {}).then(function () { save('device', d); syncMe = null; return d; }); // sin cifrado no se le puede mandar el código nuevo
+}
+function syncShared(priv, pub, use) {
+  return crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: pub.x, y: pub.y, ext: true }, EC, true, []).then(function (p) { return crypto.subtle.deriveKey({ name: 'ECDH', public: p }, priv, { name: 'AES-GCM', length: 256 }, false, [use]); });
+}
+function syncSeal(pub, text) {
+  var iv = crypto.getRandomValues(new Uint8Array(12)), eph, out = { i: b64(iv) };
+  return crypto.subtle.generateKey(EC, true, ['deriveKey']).then(function (k) { eph = k; return crypto.subtle.exportKey('jwk', k.publicKey); }).then(function (j) { out.x = j.x; out.y = j.y; return syncShared(eph.privateKey, pub, 'encrypt'); })
+    .then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(text)); }).then(function (c) { out.c = b64(c); return JSON.stringify(out); });
+}
+function syncOpen(d, text) {
+  return Promise.resolve().then(function () {
+    var o = JSON.parse(text); return crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: d.pub.x, y: d.pub.y, d: d.key, ext: true }, EC, false, ['deriveKey']).then(function (k) { return syncShared(k, o, 'decrypt'); })
+      .then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.i) }, k, unb64(o.c)); });
+  }).then(function (b) { var c = new TextDecoder().decode(b); if (!/^[A-HJ-NP-Z2-9]{12}$/.test(c)) throw new Error('código'); return c; });
+}
+function syncNow(v) { return { v: v, at: { '.sv': 'timestamp' } }; }
+function syncDevs() { var c = load('syncdevs', null) || {}; return { list: c.list || {}, owner: c.owner || '' }; }
+function syncForget() { ['sync', 'syncbase', 'syncdevs'].forEach(function (k) { localStorage.removeItem('guimar.' + k); }); }
+function syncOut(why) { // la lista ha cambiado de código y este dispositivo no lo ha recibido
+  syncForget(); save('syncout', why);
+  notice('Mis dispositivos', why === 'code' ? 'El código ha cambiado. Escribe el nuevo en Ajustes.' : 'Este dispositivo ya no comparte la lista.');
+  if (layers.length === 1 && setAt === 'sync' && content.querySelector('.setbody')) show('settings', true);
+}
+// Código nuevo: se copia la lista a otro sitio y en el viejo solo queda un aviso cifrado para cada dispositivo que sigue.
+function syncRotate(without) {
+  var old, fresh = syncNewCode(12);
+  return sync().then(function () {
+    var st = load('sync', null); if (!st || st.bad) throw new Error('red'); old = st.code; return Promise.all([syncCall(old + '.json'), syncDevice()]);
+  }).then(function (r) {
+    var all = r[0] || {}, me = r[1], copy = {}, notes = { 'f~': syncNow('1') }, jobs = [];
+    if (!me.pub || all['f~'] || (all['o~'] || {}).v !== me.id) throw new Error('principal');
+    Object.keys(all).forEach(function (k) {
+      if (k === 'd~' + without) return; var e = copy[k] = syncNow(all[k].v); if (all[k].n != null) e.n = all[k].n;
+      if (!/^d~/.test(k) || !all[k].v) return; var pub = null; try { pub = JSON.parse(all[k].v).pub; } catch (x) {}
+      jobs.push((pub ? syncSeal(pub, fresh).catch(function () { return '!'; }) : Promise.resolve('!')).then(function (v) { notes['k~' + k.slice(2)] = syncNow(v); }));
+    });
+    return Promise.all(jobs).then(function () { return syncCall(fresh + '.json?print=silent', 'PATCH', copy); }).then(function () { return syncCall(old + '.json?print=silent', 'PUT', notes); });
+  }).then(sync).then(function () { if ((load('sync', null) || {}).code !== fresh) throw new Error('cambio'); });
+}
 function sync() { // primero recoge lo de los demás dispositivos y después manda lo de este
   var st = load('sync', null); if (!st) return Promise.resolve(); if (syncBusy) return syncBusy;
-  clearTimeout(syncTimer); syncTimer = null; var code = st.code;
+  clearTimeout(syncTimer); syncTimer = null; var code = st.code, moved = false, me;
   function same() { return (load('sync', null) || {}).code === code; }
-  return syncBusy = syncCall(code + '.json' + (st.since ? '?orderBy=%22at%22&startAt=' + (st.since - 5000) : '')).then(function (all) {
-    if (!same()) return; all = all || {}; var base = load('syncbase', {}), local = syncLocal(), first = !st.since, take = [], send = {}, count = 0;
+  return syncBusy = syncDevice().then(function (d) { me = d; return syncCall(code + '.json' + (st.since && st.beat ? '?orderBy=%22at%22&startAt=' + (st.since - 5000) : '')); }).then(function (all) {
+    if (!same()) return; all = all || {}; var base = load('syncbase', {});
+    if (all['f~']) {
+      var note = (all['k~' + me.id] || {}).v; if (!note) return syncOut('out');
+      return syncOpen(me, note).then(function (next) {
+        if (!same()) return; if (syncRecent && Date.now() - syncRecent.at < 120000) syncRecent.keys.forEach(function (k) { delete base[k]; }); // por si no llegó a la copia
+        save('syncbase', base); localStorage.removeItem('guimar.syncdevs'); save('sync', { code: next, since: 0, moved: 1 }); moved = true;
+      }, function () { syncOut('code'); });
+    }
+    var local = syncLocal(), first = !st.since && !st.moved, take = [], send = {}, extra = {}, count = 0, devs = syncDevs(), seen = false;
     function changed(k) { return syncHash((local[k] || {}).v) !== base[k]; }
     Object.keys(all).forEach(function (k) {
-      if (!/^[lwp]~/.test(k)) return; var e = all[k]; st.since = Math.max(st.since || 0, e.at);
+      var e = all[k]; st.since = Math.max(st.since || 0, e.at);
+      if (k === 'o~') { devs.owner = e.v; seen = true; return; }
+      if (/^d~/.test(k)) { seen = true; try { if (e.v) { var x = JSON.parse(e.v); devs.list[k.slice(2)] = { name: String(x.name).slice(0, 24), kind: String(x.kind).slice(0, 24), at: e.at }; } else delete devs.list[k.slice(2)]; } catch (x) {} return; }
+      if (!/^[lwp]~/.test(k)) return;
       if (syncHash(e.v) === base[k]) return;
       if (local[k] && local[k].v === e.v) { base[k] = syncHash(e.v); return; }
       if (changed(k) && (!first || syncMineFirst(k, (local[k] || {}).v, e.v))) return; // aquí se ha cambiado después
       take.push({ key: k, v: e.v, at: e.at, n: e.n }); if (e.v) base[k] = syncHash(e.v); else delete base[k];
     });
     if (take.length) { syncApply(take, first); local = syncLocal(); }
-    Object.keys(local).forEach(function (k) { if (changed(k)) { send[k] = { v: local[k].v, at: { '.sv': 'timestamp' } }; if (local[k].n != null) send[k].n = local[k].n; count++; } });
-    Object.keys(base).forEach(function (k) { if (!local[k]) { send[k] = { v: '', at: { '.sv': 'timestamp' } }; count++; } });
-    save('syncbase', base); if (take.length) { save('sync', st); syncRedraw(); }
-    return (count ? syncCall(code + '.json?print=silent', 'PATCH', send) : Promise.resolve()).then(function () {
+    Object.keys(local).forEach(function (k) { if (changed(k)) { send[k] = syncNow(local[k].v); if (local[k].n != null) send[k].n = local[k].n; count++; } });
+    Object.keys(base).forEach(function (k) { if (!local[k]) { send[k] = syncNow(''); count++; } });
+    var mine = devs.list[me.id];
+    if (!mine && !me.named) { // dos teles iguales: LG y LG 2
+      var names = Object.keys(devs.list).map(function (k) { return devs.list[k].name; }), n = 2; if (names.indexOf(me.name) >= 0) { while (names.indexOf(me.kind + ' ' + n) >= 0) n++; me.name = me.kind + ' ' + n; } me.named = 1; save('device', me);
+    }
+    var beat = !mine || mine.name !== me.name || Date.now() - (st.beat || 0) > 600000;
+    if (beat) { extra['d~' + me.id] = syncNow(JSON.stringify({ name: me.name, kind: me.kind, pub: me.pub })); devs.list[me.id] = { name: me.name, kind: me.kind, at: Date.now() }; }
+    save('syncbase', base); if (seen || beat) save('syncdevs', devs); if (take.length) { save('sync', st); syncRedraw(); }
+    if (count) syncRecent = { at: Date.now(), keys: Object.keys(send) };
+    return (count || beat ? syncCall(code + '.json?print=silent', 'PATCH', Object.assign(extra, send)) : Promise.resolve()).then(function () {
       if (!same()) return; Object.keys(send).forEach(function (k) { if (send[k].v) base[k] = syncHash(send[k].v); else delete base[k]; });
-      if (count) save('syncbase', base); st.at = Date.now(); delete st.bad; save('sync', st);
+      if (count) save('syncbase', base); if (beat) st.beat = Date.now(); st.at = Date.now(); delete st.bad; save('sync', st);
     });
-  }).catch(function () { var s = load('sync', null); if (s && s.code === code) { s.bad = 1; save('sync', s); } }).then(function () { syncBusy = null; });
+  }).catch(function () { var s = load('sync', null); if (s && s.code === code) { s.bad = 1; save('sync', s); } }).then(function () { syncBusy = null; if (moved) return sync(); });
 }
 // Mientras se ve algo basta con mandarlo cada 45 segundos; así no se pierde el minuto aunque se apague la tele.
 function syncSoon(now) {
@@ -706,10 +772,10 @@ document.addEventListener('visibilitychange', function () { setTimeout(sync, 0);
 setInterval(function () { if (!document.hidden && !document.querySelector('video,.native')) sync(); }, 180000);
 function syncCode(c) { return c.replace(/(.{4})(?=.)/g, '$1 '); }
 function syncCreate() {
-  var bytes = new Uint8Array(12), code = ''; crypto.getRandomValues(bytes); [].forEach.call(bytes, function (b) { code += SYNC_ABC[b & 31]; });
-  return syncCall(code + '.json?print=silent', 'PATCH', { lista: { v: '1', at: { '.sv': 'timestamp' } } }).then(function () { return syncStart(code); });
+  var code = syncNewCode(12);
+  return syncDevice().then(function (d) { return syncCall(code + '.json?print=silent', 'PATCH', { lista: syncNow('1'), 'o~': syncNow(d.id) }); }).then(function () { return syncStart(code); });
 }
-function syncStart(code) { localStorage.removeItem('guimar.syncbase'); save('sync', { code: code, since: 0 }); return sync(); }
+function syncStart(code) { syncForget(); localStorage.removeItem('guimar.syncout'); save('sync', { code: code, since: 0 }); return sync(); }
 function syncJoin(done) { // el teclado va completo, aunque los códigos nunca llevan 0, O, 1 ni I
   var code = '', el = h('div', 'pane wide codepane'), line = h('div', 'synccode'), pad = h('div', 'pad'), state = h('p', 'qrstate', ''), busy = false;
   function draw() { line.textContent = syncCode((code + '____________').slice(0, 12)); }
@@ -720,6 +786,7 @@ function syncJoin(done) { // el teclado va completo, aunque los códigos nunca l
     busy = true; state.textContent = 'Buscando esa lista…';
     syncCall(code + '.json?shallow=true').then(function (r) {
       if (!document.contains(el)) return; if (!r) { busy = false; state.textContent = 'No hay ninguna lista con ese código. Revísalo y corrige lo que falle.'; return; }
+      if (r['f~']) { busy = false; state.textContent = 'Ese código ya no vale. Mira el nuevo en el dispositivo principal.'; return; }
       state.textContent = 'Juntando las listas…';
       return syncStart(code).then(function () { if (!document.contains(el)) return; pop(); done(); toast('Este dispositivo ya comparte tu lista', true); });
     }).catch(function () { busy = false; state.textContent = 'No se ha podido conectar. Comprueba internet y vuelve a probar.'; });
@@ -727,21 +794,58 @@ function syncJoin(done) { // el teclado va completo, aunque los códigos nunca l
   draw(); add(el, h('h2', '', 'Escribe el código'), h('p', '', 'Lo tienes en el otro dispositivo, en Ajustes → Mis dispositivos.'), line, pad, state, add(h('div', 'acts3'), focusable('div', 'btn', 'Cancelar', pop)));
   push(el); focus(pad.querySelector('.f'));
 }
+function syncAgo(at) { var m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 12 ? 'Hace un momento' : m < 60 ? 'Hace ' + m + ' minutos' : m < 90 ? 'Hace 1 hora' : m < 2880 ? 'Hace ' + Math.round(m / 60) + ' horas' : 'Hace ' + Math.round(m / 1440) + ' días'; }
+function syncRename(me, done) {
+  function put(name) { name = name.replace(/\s+/g, ' ').trim().slice(0, 24); if (!name) return; me.name = name; me.named = 1; save('device', me); sync().then(done); }
+  var list = pane('¿Cómo se llama este dispositivo?', ['Salón', 'Dormitorio', 'Cocina', 'Habitación', 'Estudio', me.kind].map(function (n) { return { label: n, sel: n === me.name, run: function () { put(n); } }; }));
+  add(list, h('p', 'dim', 'O escribe otro nombre y pulsa Intro.'), field('Otro nombre', function (v) { if (!v) return; pop(); put(v); }));
+}
 function syncSettings(body, again) {
-  var st = load('sync', null); add(body, h('h2', '', 'Mis dispositivos'));
+  var st = load('sync', null), out = load('syncout', ''); add(body, h('h2', '', 'Mis dispositivos'));
   if (!st) {
     var b = focusable('div', 'btn main', 'Compartir mi lista', function () {
       if (b.busy) return; b.busy = true; b.textContent = 'Preparando…'; syncCreate().then(again, function () { b.busy = false; b.textContent = 'Compartir mi lista'; toast('No se ha podido conectar. Comprueba internet.'); });
     });
+    if (out) add(body, h('p', 'help warn', out === 'code' ? 'El código de la lista ha cambiado. Míralo en otro de tus dispositivos y escríbelo aquí con «Tengo un código».' : 'El dispositivo principal ha quitado este de la lista. Lo que tenías sigue aquí, pero ya no se comparte.'));
     return add(body, h('p', '', 'Empieza algo en una tele y síguelo en otra: comparten Siguiendo, lo visto y el minuto por el que vas. Los addons, los ajustes y Real-Debrid no se comparten.'),
       h('p', '', 'En el primer dispositivo pulsa «Compartir mi lista» y te dará un código. En los demás, «Tengo un código».'), add(h('div', 'acts3'), b, focusable('div', 'btn', 'Tengo un código', function () { syncJoin(again); })));
   }
-  var when = h('b'); function state() { var s = load('sync', null) || {}, d = s.at && new Date(s.at); when.textContent = s.bad ? 'No se ha podido conectar' : d ? 'Al día desde las ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2) : 'Sincronizando…'; } state();
-  add(body, h('p', '', 'Este dispositivo comparte Siguiendo, lo visto y el minuto por el que vas. Para añadir otro, entra allí en Ajustes → Mis dispositivos → «Tengo un código» y escribe:'), h('div', 'synccode', syncCode(st.code)),
-    add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Estado'), when)), h('p', '', 'Quien tenga el código puede ver y cambiar tu lista. No lo compartas fuera de casa.'),
-    add(h('div', 'acts3'), focusable('div', 'btn', 'Sincronizar ahora', function () { when.textContent = 'Sincronizando…'; sync().then(state); }), focusable('div', 'btn', 'Dejar de compartir', function () {
-      pane('¿Dejar de compartir en este dispositivo?', [{ label: 'No, seguir compartiendo', run: function () {} }, { label: 'Sí, dejarlo', run: function () { localStorage.removeItem('guimar.sync'); localStorage.removeItem('guimar.syncbase'); again(); toast('Tu lista se queda en este dispositivo, pero ya no se comparte', true); } }]);
-    })));
+  var me = load('device', null) || {}, when = h('b'), rows = h('div', 'devs'), acts = h('div', 'acts3'), busy = false;
+  function state() { var s = load('sync', null) || {}, d = s.at && new Date(s.at); when.textContent = s.bad ? 'No se ha podido conectar' : d ? 'Al día desde las ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2) : 'Sincronizando…'; }
+  function renew(without, ok) {
+    if (busy) return; busy = true; when.textContent = 'Generando el código nuevo…';
+    syncRotate(without).then(function () { toast(ok, true); if (document.contains(body)) again(); }, function () { busy = false; state(); toast('No se ha podido cambiar el código. Comprueba internet y vuelve a probar.'); });
+  }
+  function paint() {
+    me = load('device', null) || {}; var devs = syncDevs(), boss = devs.owner === me.id, cur = document.activeElement, at = [].indexOf.call(body.querySelectorAll('.f'), cur);
+    clear(rows); clear(acts);
+    Object.keys(devs.list).sort(function (a, b) { return (b === me.id) - (a === me.id) || devs.list[b].at - devs.list[a].at; }).forEach(function (id) {
+      var d = devs.list[id], mine = id === me.id, e = mine || boss ? focusable('div', 'row addon', null, mine ? function () { syncRename(me, function () { if (document.contains(rows)) paint(); }); } : function () {
+        pane('¿Expulsar a ' + d.name + '?', [{ label: 'No, dejarlo', run: function () {} }, { label: 'Sí, expulsarlo', note: 'Se generará un código nuevo y los demás lo recibirán solos.', run: function () { renew(id, d.name + ' ya no comparte tu lista'); } }]);
+      }) : h('div', 'row addon');
+      add(rows, add(e, h('i', 'led' + (mine || Date.now() - d.at < 720000 ? ' good' : '')), add(h('div', 'grow'), h('b', '', d.name), h('small', '', [d.name === d.kind ? '' : d.kind, mine ? 'Este dispositivo' : '', id === devs.owner ? 'Principal' : ''].filter(Boolean).join(' · '))), h('em', '', mine ? 'Cambiar nombre' : syncAgo(d.at))));
+    });
+    add(acts, focusable('div', 'btn', 'Sincronizar ahora', function () { if (busy) return; when.textContent = 'Sincronizando…'; refresh(); }));
+    var lost = !devs.owner || !devs.list[devs.owner] || Date.now() - devs.list[devs.owner].at > 30 * 864e5;
+    if (boss) add(acts, focusable('div', 'btn', 'Generar código nuevo', function () {
+      pane('¿Generar un código nuevo?', [{ label: 'No, dejar el que hay', run: function () {} }, { label: 'Sí, generarlo', note: 'El de ahora dejará de valer. Los dispositivos de la lista lo recibirán solos al abrir Guimar.', run: function () { renew('', 'Código nuevo listo'); } }]);
+    })); else if (lost && me.pub) add(acts, focusable('div', 'btn', 'Usar como principal', function () {
+      syncCall(st.code + '.json?print=silent', 'PATCH', { 'o~': syncNow(me.id) }).then(refresh).then(function () { toast('Este es ahora el dispositivo principal', true); }, function () { toast('No se ha podido conectar. Comprueba internet.'); });
+    }));
+    add(acts, focusable('div', 'btn', 'Dejar de compartir', function () {
+      pane('¿Dejar de compartir en este dispositivo?', [{ label: 'No, seguir compartiendo', run: function () {} }, { label: 'Sí, dejarlo', run: function () {
+        var bye = {}; bye['d~' + me.id] = syncNow(''); if (boss) bye['o~'] = syncNow(''); syncCall(st.code + '.json?print=silent', 'PATCH', bye).catch(function () {});
+        syncForget(); again(); toast('Tu lista se queda en este dispositivo, pero ya no se comparte', true);
+      } }]);
+    }));
+    hint.textContent = boss ? 'Pulsa otro dispositivo para expulsarlo. Si falta alguno, abre Guimar en él para que aparezca.' : lost ? 'Ningún dispositivo es el principal. El principal puede expulsar a otros y generar un código nuevo.' : 'Solo el dispositivo principal puede expulsar a otros y generar un código nuevo.';
+    if (at >= 0 && !document.contains(cur)) { var f = body.querySelectorAll('.f'); focus(f[Math.min(at, f.length - 1)]); }
+  }
+  function refresh() { return sync().then(function () { if (!document.contains(rows) || layers.length > 1 || busy) return; if ((load('sync', null) || {}).code !== st.code) return again(); state(); paint(); }); }
+  var hint = h('p', '');
+  add(body, h('p', '', 'Comparten Siguiendo, lo visto y el minuto por el que vas. Para añadir otro, entra allí en Ajustes → Mis dispositivos → «Tengo un código» y escribe:'), h('div', 'synccode', syncCode(st.code)), rows, hint,
+    add(h('div', 'account'), add(h('div', 'inforow'), h('span', '', 'Estado'), when)), acts, h('p', '', 'Quien tenga el código puede ver y cambiar tu lista. No lo compartas fuera de casa.'));
+  state(); paint(); refresh();
 }
 // ---- Ajustes: secciones a la izquierda y su contenido a la derecha
 var setAt = 'addons';

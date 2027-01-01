@@ -492,3 +492,5 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .synccode{font-size:3.2rem;font-weight:700;letter-spacing:.35rem;margin:1.4rem 0;white-space:pre}
 .codepane .pad{max-width:34rem}
 .codepane .qrstate{margin-top:1.4rem}
+.devs{margin-top:1.6rem}
+.devs .row:not(.f){cursor:default}
