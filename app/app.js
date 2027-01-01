@@ -710,12 +710,13 @@ function syncCreate() {
   return syncCall(code + '.json?print=silent', 'PATCH', { lista: { v: '1', at: { '.sv': 'timestamp' } } }).then(function () { return syncStart(code); });
 }
 function syncStart(code) { localStorage.removeItem('guimar.syncbase'); save('sync', { code: code, since: 0 }); return sync(); }
-function syncJoin(done) { // teclado en pantalla solo con las letras que puede llevar un código
+function syncJoin(done) { // el teclado va completo, aunque los códigos nunca llevan 0, O, 1 ni I
   var code = '', el = h('div', 'pane wide codepane'), line = h('div', 'synccode'), pad = h('div', 'pad'), state = h('p', 'qrstate', ''), busy = false;
   function draw() { line.textContent = syncCode((code + '____________').slice(0, 12)); }
-  SYNC_ABC.split('').forEach(function (c) { add(pad, focusable('div', 'key', c, function () { if (busy || code.length > 11) return; code += c; state.textContent = ''; draw(); if (code.length === 12) go(); })); });
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('').forEach(function (c) { add(pad, focusable('div', 'key', c, function () { if (busy || code.length > 11) return; code += c; state.textContent = ''; draw(); if (code.length === 12) go(); })); });
   add(pad, focusable('div', 'key w2', 'borrar', function () { if (!busy) { code = code.slice(0, -1); state.textContent = ''; draw(); } }));
   function go() {
+    if (/[01IO]/.test(code)) { state.textContent = 'Los códigos nunca llevan 0, 1, I ni O. Revísalo: puede ser una Q, una D, una L o un 7.'; return; }
     busy = true; state.textContent = 'Buscando esa lista…';
     syncCall(code + '.json?shallow=true').then(function (r) {
       if (!document.contains(el)) return; if (!r) { busy = false; state.textContent = 'No hay ninguna lista con ese código. Revísalo y corrige lo que falle.'; return; }
