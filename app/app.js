@@ -192,10 +192,11 @@ var side = document.getElementById('side');
 function menu() {
   var open = side.contains(document.activeElement);
   document.body.classList.toggle('menu', open); document.body.classList.toggle('over', open && layers.length > 1);
+  document.body.classList.toggle('deep', layers.some(function (l) { return l.el.classList.contains('detail'); }));
 }
 document.addEventListener('focusin', menu);
 function top_() { return layers[layers.length - 1]; }
-function push(el, onClose) { top_().last = document.activeElement; var t = document.getElementById('toast'); t.parentNode.insertBefore(el, t); layers.push({ el: el, onClose: onClose }); }
+function push(el, onClose) { top_().last = document.activeElement; var t = document.getElementById('toast'); t.parentNode.insertBefore(el, t); layers.push({ el: el, onClose: onClose }); menu(); }
 function pop() {
   if (layers.length < 2) return;
   var l = layers.pop(); if (l.onClose) l.onClose();
