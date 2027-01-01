@@ -1147,7 +1147,8 @@ var QUALITIES = {
   'Formato': [['dv', 'Dolby Vision', /\bDV\b|dolby.?vision|\bdovi\b/i], ['hdr', 'HDR', /\bhdr(10)?(\+|plus)?(?![a-z0-9])/i], ['remux', 'REMUX', /remux/i], ['3d', '3D', /\b3d\b|\bh?-?(sbs|ou)\b.*\b3d\b/i], ['av1', 'AV1', /\bav1\b/i]]
 };
 function qualities(text) { // solo cuenta una resolución, la mayor; «Sin indicar» si no hay ninguna
-  var out = []; text = text.replace(/_/g, ' ');
+  var out = []; text = text.replace(/_/g, ' ').replace(/\b4k[\s._-]*(digital(ly)?[\s._-]*)?remaster\w*/gi, ' ');
+  if (/\b(1080[pi]|720p)/i.test(text)) text = text.replace(/\buhd\b/gi, ' '); // «1080p UHD BluRay»: sacado de un 4K, pero es 1080p
   function is(q) { return q[2] && q[2].test(text) || q[3] && q[3].test(text); }
   QUALITIES['Resolución'].slice(0, 5).some(function (q) { return is(q) && out.push(q[0]); });
   if (!out.length) out.push('none');
@@ -1185,8 +1186,7 @@ function describe(s, addon) {
   langs.sort(function (a, b) { var o = ['es', 'mx', 'gb']; return (o.indexOf(a) + 99) % 99 - (o.indexOf(b) + 99) % 99; });
   var doubt = langs.indexOf('es') >= 0 && !SURE.test(spoken); // puede ser latino
   function tag(re, name) { if (re.test(text)) tags.push(name); }
-  if (/4320p|\b8k\b/i.test(text)) tags.push('8K'); else if (/2160p|\b4k\b|\buhd\b/i.test(text)) tags.push('4K'); else if (/1080p/i.test(text)) tags.push('1080p'); else if (/720p/i.test(text)) tags.push('720p');
-  var qual = qualities(text);
+  var qual = qualities(text), res = { '8k': '8K', '4k': '4K', 1080: '1080p', 720: '720p' }[qual[0]]; if (res) tags.push(res);
   if (qual.indexOf('sd') >= 0) tags.push('SD'); if (qual.indexOf('cam') >= 0) tags.push('CAM'); if (qual.indexOf('3d') >= 0) tags.push('3D'); if (qual.indexOf('av1') >= 0) tags.push('AV1');
   tag(/\bDV\b|dolby.?vision/i, 'Dolby Vision');
   if (/hdr10\+|hdr10plus/i.test(text)) tags.push('HDR10+'); else tag(/\bhdr(10)?\b/i, 'HDR');
@@ -1349,13 +1349,22 @@ function linkKey(s, addon) { var d = describe(s, addon); return { addon: addon, 
 var ICONS = {
   back: 'M20 12H4M11 5l-7 7 7 7', play: '!M7 4l13 8-13 8z', pause: '!M6 4h4v16H6zM14 4h4v16h-4z', next: '!M5 4l11 8-11 8zM17 4h2.5v16H17z',
   rew: 'M12 4a8.5 8.5 0 1 1-7.4 4.3M12 1L8.5 4 12 7', fwd: 'M12 4a8.5 8.5 0 1 0 7.4 4.3M12 1l3.5 3L12 7',
-  eps: 'M3 10h13v10H3zM6 7h13v10M9 4h13v10', subs: 'M3 4h18v13h-9l-4 4v-4H3zM7 9h4M13 9h4M7 13h7', link: 'M4 6h16M4 12h16M4 18h16'
+  eps: 'M3 10h13v10H3zM6 7h13v10M9 4h13v10', subs: 'M3 4h18v13h-9l-4 4v-4H3zM7 9h4M13 9h4M7 13h7', link: 'M4 6h16M4 12h16M4 18h16',
+  info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v6M12 7.4v.2'
 };
 function icon(name) { // los que empiezan por «!» van rellenos
   var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'), d = ICONS[name];
   s.setAttribute('viewBox', '0 0 24 24'); if (d[0] === '!') { s.setAttribute('class', 'solid'); d = d.slice(1); }
   p.setAttribute('d', d); s.appendChild(p); return s;
 }
+var SUBS = {
+  size: ['Tamaño', ['Pequeño', 'Normal', 'Grande', 'Enorme'], 1],
+  color: ['Color', ['Blanco', 'Amarillo', 'Gris claro'], 0],
+  back: ['Fondo', ['Sin fondo', 'Suave', 'Negro'], 0],
+  place: ['Posición', ['Abajo', 'Más arriba'], 0]
+};
+function subStyle() { var s = load('subs', {}), out = {}; Object.keys(SUBS).forEach(function (k) { out[k] = SUBS[k][1][s[k]] ? s[k] : SUBS[k][2]; }); return out; }
+function resolution(w, t) { return w >= 7000 || t >= 4000 ? 3 : w >= 3000 || t >= 2000 ? 2 : w >= 1700 || t >= 1000 ? 1 : w >= 1200 || t >= 700 ? 0 : -1; }
 function play(s, type, id, title, meta, ep, addon) {
   var el = h('div', 'layer player'), v = h('video'), subs = h('div', 'subs'), status = h('div', 'status', 'Cargando vídeo…'), hud = h('div', 'hud');
   var fillBar = h('div', 'fill'), knob = h('div', 'knob'), bubble = h('div', 'bubble'), time = h('div', 'time', '–:––'), cues = [], subList = [], chosen = null, counts = {}, hideTimer, lastSave = 0, closed = false, next = type === 'series' ? nextOf(meta, id) : null, ended = false;
@@ -1431,8 +1440,53 @@ function play(s, type, id, title, meta, ep, addon) {
   }
   function ctl(cls, ic, label, run) { var b = focusable('div', 'ctl ' + cls, null, run); add(b, icon(ic), label && h('span', '', label)); return b; }
   function subtitles(x) {
-    chosen = x; cues = []; subs.textContent = ''; if (!x) return;
+    chosen = x; cues = []; shift = 0; drawSubs(); if (!x) return;
     fetch(x.url).then(function (r) { if (!r.ok) throw new Error('subs'); return r.text(); }).then(function (t) { if (chosen === x) cues = parseSubs(t); }).catch(function () { chosen = null; toast('No se han podido cargar esos subtítulos'); });
+  }
+  // Los subtítulos se pintan aquí; shift son los segundos que se adelantan (o se retrasan, en negativo).
+  var shift = 0, line = h('span'), styling = false; add(subs, line);
+  function dress() { var c = subStyle(); subs.className = 'subs ' + Object.keys(c).map(function (k) { return k + c[k]; }).join(' '); }
+  function drawSubs() {
+    var t = v.currentTime + shift, text = cues.filter(function (c) { return t >= c.a && t <= c.b; }).map(function (c) { return c.text; }).join('\n');
+    text = text || (styling ? 'Así se ven los subtítulos\ncon lo que has elegido' : ''); if (line.textContent !== text) line.textContent = text;
+  }
+  function subLook() {
+    styling = true; el.classList.add('styling'); drawSubs();
+    var list = pane('Aspecto de los subtítulos', null, function () { styling = false; el.classList.remove('styling'); drawSubs(); }), first = null;
+    Object.keys(SUBS).forEach(function (k) {
+      var row = h('div', 'pills'), all = SUBS[k][1].map(function (name, n) {
+        var b = focusable('div', 'pill', null, function () { var c = subStyle(); c[k] = n; save('subs', c); dress(); mark(); });
+        if (k === 'color') add(b, h('i', 'dot color' + n)); add(b, h('span', '', name)); add(row, b); return b;
+      });
+      function mark() { var now = subStyle()[k]; all.forEach(function (b, n) { b.classList.toggle('on', n === now); }); }
+      mark(); first = first || all[subStyle()[k]]; add(list, h('h3', '', SUBS[k][0]), row);
+    });
+    var tell = h('p', 'dim'), times = h('div', 'pills');
+    function told() { tell.textContent = (!chosen ? 'Activa antes unos subtítulos para poder moverlos.' : !shift ? 'Ahora: sin mover.' : 'Ahora: salen ' + String(Math.abs(shift)).replace('.', ',') + ' s ' + (shift > 0 ? 'antes.' : 'después.')) + ' Vale solo para este vídeo; lo demás se guarda para todos.'; }
+    [['Antes 0,5 s', 0.5], ['Después 0,5 s', -0.5]].forEach(function (x) { add(times, focusable('div', 'pill', x[0], function () { if (!chosen) return; shift += x[1]; told(); drawSubs(); })); });
+    told(); add(list, h('h3', '', 'Si van descuadrados'), times, tell); focus(first);
+  }
+  function info() {
+    var d = describe(s, addon || ''), box = h('div', 'infobox'), timer, mute = 'El aparato no lo indica';
+    function sizeOf() { var m = /([\d.,]+) ([GM])/.exec(d.size || ''); return m ? parseFloat(m[1].replace(',', '.')) * (m[2] === 'G' ? 1073741824 : 1048576) : 0; }
+    function row(name, value, extra, cls) { if (value) add(box, add(h('div', 'inforow'), h('span', '', name), add(h('b', '', value), extra && h('em', cls, extra)))); }
+    function paintInfo() {
+      var w = v.videoWidth, t = v.videoHeight, real = w ? resolution(w, t) : null, said = { '8k': 3, '4k': 2, 1080: 1, 720: 0, sd: -1 }[d.qual[0]], names = { 3: '8K', 2: '4K', 1: '1080p', 0: '720p', '-1': 'menos de 720p' };
+      var tr = v.audioTracks || [], ahead = null, now = v.currentTime, i;
+      for (i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= now + 0.5 && v.buffered.end(i) >= now) ahead = v.buffered.end(i) - now;
+      clear(box); add(box, h('h2', '', 'Info del vídeo'));
+      row('Calidad real', w ? w + ' × ' + t + ' · ' + names[real] : mute);
+      row('Anunciado', said == null ? 'Sin indicar' : names[said], w && said != null && (real === said ? '✓ coincide' : real < said ? 'la real es menor' : 'la real es mayor'), real < said ? 'bad' : 'good');
+      row('Formato', d.tags.filter(function (x) { return !/^(8K|4K|1080p|720p|SD)$/.test(x); }).join(' · '));
+      row('Peso', d.size && d.size.replace('.', ',')); row('Caudal medio', sizeOf() && isFinite(v.duration) && v.duration > 60 && (sizeOf() * 8 / v.duration / 1e6).toFixed(1).replace('.', ',') + ' Mb/s');
+      row('Audio', tr.length ? [].map.call(tr, function (x, n) { var l = trackLang(x); return (l ? LANGS[l][0] : 'Pista ' + (n + 1)) + (x.enabled && tr.length > 1 ? ' (sonando)' : ''); }).join(' · ') : d.langs.map(function (l) { return LANGS[l] && LANGS[l][0]; }).filter(Boolean).join(' · ') + (d.langs.length ? ' (según el enlace)' : ''));
+      row('Cargado por delante', ahead == null ? mute : ahead < 90 ? Math.round(ahead) + ' segundos' : Math.round(ahead / 60) + ' minutos');
+      row('Enlace', [/RD\+/.test(d.name) && 'RD+', addon || d.name].filter(Boolean).join(' · ')); row('Archivo', d.file);
+    }
+    add(h('div', 'layer infolayer'), box); paintInfo(); timer = setInterval(paintInfo, 1000);
+    push(box.parentNode, function () { clearInterval(timer); });
+    top_().onKey = function (k) { if (k === 415) start(); else if (k === 19) v.pause(); else pop(); return true; }; // cualquier botón lo cierra
+    box.parentNode.onclick = pop;
   }
   function trackKey(tr) { return (meta ? meta.id : id) + '|' + [].map.call(tr, function (t) { return t.language; }).join(); }
   function audioSubs() {
@@ -1448,7 +1502,7 @@ function play(s, type, id, title, meta, ep, addon) {
         var all = load('tracks', {}), keys = Object.keys(all); if (keys.length > 200) delete all[keys[0]];
         all[trackKey(tr)] = i; save('tracks', all);
       } };
-    }), { head: 'Subtítulos' }, { label: 'Desactivados', sel: !chosen, run: function () { subtitles(null); } }, subList.map(function (x) { return { label: x.label, sel: x === chosen, run: function () { subtitles(x); } }; })));
+    }), { head: 'Subtítulos' }, { label: 'Desactivados', sel: !chosen, run: function () { subtitles(null); } }, subList.map(function (x) { return { label: x.label, sel: x === chosen, run: function () { subtitles(x); } }; }), { label: 'Aspecto y sincronización', note: 'Tamaño, color, fondo y tiempo', run: subLook }));
   }
   function num(x) { return x.episode || x.number || 0; }
   function episodeList(season) {
@@ -1473,6 +1527,7 @@ function play(s, type, id, title, meta, ep, addon) {
       type === 'series' && meta && meta.videos && ctl('opt', 'eps', 'Episodios', function () { episodeList(); }),
       ctl('opt', 'subs', 'Audio y subtítulos', audioSubs),
       ctl('opt', 'link', 'Otro enlace', function () { leave(); streams(type, id, title, meta, ep); }),
+      ctl('opt', 'info', 'Info', info),
       next && ctl('opt', 'next', 'Siguiente episodio', goNext))));
   if (next) { add(nextBox, h('small', '', 'Siguiente episodio · pulsa OK'), h('b', '', next.ep + (next.name ? ' · ' + next.name : ''))); nextBox.onclick = goNext; }
   add(el, v, hud, subs, status, nextBox, rest);
@@ -1531,11 +1586,11 @@ function play(s, type, id, title, meta, ep, addon) {
   v.onended = function () { if (next) goNext(); else { ended = true; leave(); } };
   v.ontimeupdate = function () {
     var t = v.currentTime; resume(); paint();
-    subs.textContent = cues.filter(function (c) { return t >= c.a && t <= c.b; }).map(function (c) { return c.text; }).join('\n');
+    drawSubs();
     nextBox.classList.toggle('hide', !(next && v.duration > 300 && v.duration - t < 40));
     if (Math.abs(t - lastSave) > 5) { lastSave = t; remember(); }
   };
-  v.src = s.url; start(); focus(pp); wake();
+  dress(); v.src = s.url; start(); focus(pp); wake();
   function addSubs(list) {
     var order = { spa: 0, es: 0, eng: 1, en: 1 }, names = { spa: 'Español', es: 'Español', eng: 'Inglés', en: 'Inglés' };
     (list || []).forEach(function (x) { if (x.url) { var l = names[x.lang] || x.lang; counts[l] = (counts[l] || 0) + 1; subList.push({ url: x.url, lang: x.lang, label: l + ' ' + counts[l] }); } });

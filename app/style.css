@@ -367,3 +367,22 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .calep{margin-top:.2rem;font-size:1.35rem;color:#a8a8a8}
 .calname,.calep{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .calnone{padding:0 0 3rem;color:var(--dim)}
+.subs span{padding:.2rem 1.1rem;border-radius:.4rem;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.subs span:empty{display:none}
+.size0{font-size:2.6rem}.size2{font-size:4rem}.size3{font-size:5rem}
+.subs.color1{color:#ffe14d}.subs.color2{color:#c8c8c8}
+.subs.back1 span{background:rgba(0,0,0,.6)}.subs.back2 span{background:#000}
+.subs.place1{bottom:16%}
+.styling .hud{display:none}
+.styling .subs{left:3rem;right:51rem;bottom:7%}
+.styling .subs.place1{bottom:16%}
+.dot{display:inline-block;width:1.3rem;height:1.3rem;margin-right:.8rem;border-radius:50%;background:#fff;vertical-align:-.15rem}
+.dot.color1{background:#ffe14d}.dot.color2{background:#a8a8a8}
+.infolayer{background:none}
+.infobox{position:absolute;top:9rem;right:4rem;width:49rem;padding:2.2rem 2.8rem;border-radius:1.2rem;background:rgba(12,12,12,.94);border:.1rem solid #333}
+.infobox h2{margin:0 0 1.2rem;font-family:var(--head);font-stretch:condensed;font-size:2.4rem;text-transform:uppercase}
+.inforow{display:flex;padding:.75rem 0;border-top:.1rem solid #262626;font-size:1.55rem}
+.inforow>span{flex:none;width:17rem;color:var(--dim)}
+.inforow b{min-width:0;font-weight:600;word-wrap:break-word;overflow-wrap:break-word}
+.inforow em{margin-left:1rem;font-style:normal}
+.inforow .good{color:#57c26b}.inforow .bad{color:#e5b93c}
