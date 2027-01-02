@@ -1330,17 +1330,21 @@ var views = {
     draw();
   },
   search: function () {
-    var q = '', timer, round = 0, scroll = h('div', 'scroll results'), k = keyboard('Películas y series', function (v) {
-      q = v; clearTimeout(timer); round++;
+    var q = '', timer, round = 0, scroll = h('div', 'scroll results'), people = null, k = keyboard(tmdbKey() ? 'Título, actor o director' : 'Películas y series', function (v) {
+      q = v; people = null; clearTimeout(timer); round++;
       if (q) timer = setTimeout(run, 400);
-      else { request++; scroll.onscroll = null; scroll.classList.remove('busy'); clear(scroll); add(scroll, add(h('div', 'hint'), h('h2', '', '¿Qué te apetece ver?'), h('p', '', 'Escribe el título de una película o serie y aparecerá aquí.'))); }
+      else { request++; scroll.onscroll = null; scroll.classList.remove('busy'); clear(scroll); add(scroll, add(h('div', 'hint'), h('h2', '', '¿Qué te apetece ver?'), h('p', '', tmdbKey() ? 'Escribe el título de una película o serie, o el nombre de un actor o director.' : 'Escribe el título de una película o serie y aparecerá aquí.'))); }
     });
     add(content, k.el, scroll); k.set('');
     function paint(list, empty) { grid(scroll, function () { return Promise.resolve(list); }, false, empty); }
     function run() {
       var my = round, text = q.trim(), failed = 0;
       var cats = catalogs('movie').concat(catalogs('series')).filter(function (x) { return extraOf(x.c, 'search'); });
-      scroll.classList.add('busy');
+      scroll.classList.add('busy'); var painted = false;
+      findPeople(text).then(function (row) {
+        if (my !== round || !row || !content.contains(scroll)) return; people = row;
+        if (painted && !scroll.contains(document.activeElement)) { scroll.insertBefore(row, scroll.firstChild); var none = scroll.querySelector('.msg'); if (none && !scroll.querySelector('.card')) none.textContent = ''; }
+      });
       Promise.all(cats.map(function (x) {
         // Un addon lento no debe frenar al resto.
         return Promise.race([ask(x.a, 'catalog', x.c.type, x.c.id, { search: text }), new Promise(function (ok, no) { setTimeout(no, 6000); })])
@@ -1352,7 +1356,8 @@ var views = {
         var list = [], t = text.toLowerCase(); for (var n = 0; n < 60; n++) all.forEach(function (a) { if (a[n]) list.push(a[n]); });
         function rank(m) { var s = (m.name || '').toLowerCase(); return s === t ? 0 : s.indexOf(t) === 0 ? 1 : s.indexOf(t) > 0 ? 2 : 3; }
         list = list.map(function (m, n) { return { m: m, n: n }; }).sort(function (a, b) { return rank(a.m) - rank(b.m) || a.n - b.n; }).map(function (x) { return x.m; });
-        paint(list, failed && failed === cats.length ? 'No se ha podido buscar. Comprueba la conexión.' : 'Sin resultados para «' + text + '».');
+        painted = true; paint(list, people ? '' : failed && failed === cats.length ? 'No se ha podido buscar. Comprueba la conexión.' : 'Sin resultados para «' + text + '».');
+        if (people) scroll.insertBefore(people, scroll.firstChild);
       });
     }
   },
@@ -1823,6 +1828,69 @@ function sagaPage(s) {
     var all = load('sagas', {}); all[s.id] = (all[s.id] || []).concat(l); save('sagas', all); if (closed) return;
     var a = document.activeElement, id = box.contains(a) && a.meta && a.meta.id; draw(); if (id) focus([].filter.call(box.children, function (c) { return c.meta.id === id; })[0]);
   }).catch(function () {});
+}
+
+/* ---------- Actores y directores ---------- */
+function faceOf(p) {
+  var face = h('div', 'face', p.name.split(/\s+/).map(function (w) { return w.charAt(0); }).slice(0, 2).join('').toUpperCase());
+  if (p.profile_path) { var i = h('img'); i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = PIC + 'h632' + p.profile_path; add(face, i); }
+  return face;
+}
+// Fila con las personas que se llaman así, o null. Solo gente conocida: muchos títulos coinciden con nombres de figurantes.
+function findPeople(text) {
+  var words = plain(text).split(' ');
+  if (!tmdbKey() || plain(text).length < 3) return Promise.resolve(null);
+  return tmdb('search/person', { language: 'es-ES', query: text }).then(function (r) {
+    var l = (r.results || []).filter(function (p) {
+      var name = ' ' + plain(p.name); return p.profile_path && p.popularity >= 0.5 && /^(Acting|Directing|Writing)$/.test(p.known_for_department) && words.every(function (w) { return name.indexOf(' ' + w) >= 0; }) &&
+        (p.known_for || []).some(function (k) { return k.vote_count >= 300; });
+    }).sort(function (a, b) { return b.popularity - a.popularity; }).slice(0, 5);
+    if (!l.length) return null;
+    var row = h('div', 'folk');
+    l.forEach(function (p) { var k = p.known_for[0]; add(row, add(focusable('div', 'who', null, function () { personPage(p); }), faceOf(p), h('b', '', p.name), h('small', '', k.title || k.name))); });
+    return row;
+  }).catch(function () { return null; });
+}
+function personPage(p) {
+  var el = h('div', 'layer detail sagapage'), closed = false, page = h('div', 'page'), acts = h('div', 'acts'), box = h('div', 'grid'), msg = h('div', 'msg', 'Cargando…'), groups = [], on = null, recent = false;
+  push(el, function () { closed = true; }); document.activeElement.blur(); // que un segundo OK no la abra dos veces
+  add(el, add(page, h('div', 'shade'), add(h('div', 'hero sagainfo personinfo'), faceOf(p), add(h('div'), h('h1', '', p.name), acts)), box, msg));
+  function load_() {
+    tmdb('person/' + p.id + '/combined_credits', { language: 'es-ES' }).then(function (r) {
+      if (closed) return; var today = new Date().toISOString().slice(0, 10);
+      function pick(list, kind, ok) { // sin repetidos, estrenadas y sin entrevistas ni programas
+        var seen = {};
+        return (list || []).filter(function (t) {
+          var d = t.release_date || t.first_air_date;
+          if (t.media_type !== kind || seen[t.id] || !t.poster_path || !d || d > today || t.vote_count < 5 || !ok(t)) return false; return (seen[t.id] = true);
+        });
+      }
+      function plays(t) { return !/^(self|himself|herself|[ée]l mismo|ella misma)\b|archive footage|uncredited/i.test(t.character || '') && !(t.genre_ids || []).some(function (g) { return g === 10767 || g === 10763 || g === 10764; }); }
+      groups = [
+        { name: 'Películas', kind: 'movie', list: pick(r.cast, 'movie', plays) }, { name: 'Series', kind: 'tv', list: pick(r.cast, 'tv', plays) },
+        { name: 'Dirigidas', kind: 'movie', list: pick(r.crew, 'movie', function (t) { return t.job === 'Director'; }) }
+      ].filter(function (g) { return g.list.length; });
+      if (groups.length === 1 && groups[0].name === 'Dirigidas') groups[0].name = 'Películas';
+      on = (p.known_for_department !== 'Acting' && groups.filter(function (g) { return g.name === 'Dirigidas'; })[0]) || groups[0];
+      if (!on) { msg.textContent = 'No hay títulos de esta persona.'; return; }
+      var best = groups.reduce(function (b, g) { return g.list.reduce(function (c, t) { return t.backdrop_path && (!c || t.vote_count > c.vote_count) && g === on ? t : c; }, b); }, null);
+      if (best) { var i = h('img', 'back'); i.alt = ''; i.onload = function () { i.classList.add('in'); }; i.src = PIC + 'w1280' + best.backdrop_path; page.insertBefore(i, page.firstChild); }
+      draw(groups.indexOf(on));
+    }).catch(function () {
+      if (closed) return; msg.textContent = 'No se ha podido cargar. Comprueba la conexión.'; clear(acts);
+      add(acts, focusable('div', 'btn', 'Reintentar', function () { msg.textContent = 'Cargando…'; load_(); })); focus(acts.firstChild);
+    });
+  }
+  function draw(at) {
+    clear(acts); clear(box); msg.textContent = '';
+    groups.forEach(function (g, n) { add(acts, focusable('div', 'pill' + (g === on ? ' on' : ''), g.name + ' (' + g.list.length + ')', function () { on = g; draw(n); })); });
+    add(acts, focusable('div', 'pill', recent ? 'Orden: más recientes' : 'Orden: más conocidas', function () { recent = !recent; draw(groups.length); }));
+    function date(t) { return t.release_date || t.first_air_date; }
+    var cards = on.list.slice().sort(function (a, b) { return recent ? (date(a) < date(b) ? 1 : -1) : b.vote_count - a.vote_count; }).slice(0, 64).map(function (t) { var c = tmdbCard(t, on.kind); add(box, c); return c; });
+    if (on.kind === 'movie') findWatched(cards);
+    focus(acts.children[at]);
+  }
+  load_();
 }
 
 /* ---------- Capítulos nuevos ---------- */

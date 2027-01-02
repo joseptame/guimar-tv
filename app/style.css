@@ -521,3 +521,15 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .sagabar i{display:block;height:100%;background:var(--red)}
 .num{position:absolute;left:.7rem;bottom:.7rem;padding:.2rem .8rem;border-radius:.4rem;background:rgba(0,0,0,.82);font-size:1.2rem;font-weight:700}
 .sagapage .grid{position:relative;margin-top:1.4rem}
+/* Actores y directores */
+.folk{display:flex;padding-bottom:1.8rem}
+.who{flex:none;width:13.4rem;margin-right:1rem;padding:1rem .5rem;border-radius:1rem;text-align:center}
+.who .face{width:8.4rem;height:8.4rem;line-height:8.1rem;margin-bottom:.8rem}
+.who b,.who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who b{font-size:1.4rem}
+.who small{color:var(--dim);font-size:1.15rem}
+.who:focus{background:#fff;color:#111}
+.who:focus small{color:#555}
+.personinfo{display:flex;align-items:center;min-height:18rem;padding-top:3.5rem}
+.personinfo .face{flex:none;width:14rem;height:14rem;line-height:13.7rem;margin:0 3rem 0 0;font-size:4rem;text-align:center}
+.personinfo h1{margin-bottom:1.6rem}
