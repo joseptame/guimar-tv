@@ -1596,25 +1596,43 @@ var RECENT = 30 * 864e5;
 function dayName(t) { var d = new Date(t); return d.toLocaleDateString('es-ES', Math.abs(t - Date.now()) > 300 * 864e5 ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, ''); }
 function epDate(v) { var t = Date.parse(v.released || v.firstAired || ''); return isNaN(t) ? 0 : t; }
 function isRecent(t) { return t && t <= Date.now() && t > Date.now() - RECENT; }
-// Se guardan solo los últimos 60 episodios de cada serie: basta para saber si se está al día.
+// Se guardan los últimos 60 episodios de cada serie, que bastan para saber si se está al día; de los anteriores, solo hasta cuál llega cada temporada.
+function oldSeasons(eps) {
+  var out = []; eps.forEach(function (e) { var l = out[out.length - 1]; if (l && l[0] === e[1]) { l[1] = e[2]; l[2]++; } else out.push([e[1], e[2], 1]); }); return out; // [temporada, último, cuántos]
+}
+// Capítulos ya estrenados y sin ver desde el que toca. 0 si no se sabe.
+function leftOf(m, c, w, due) {
+  var now = Date.now(), p = /^T(\d+) E(\d+)$/.exec(m.ep || ''), from = due ? c.eps.indexOf(due) : 0, n = 0;
+  if (from < 0) return 0;
+  if (!due) {
+    if (!c.cut || !c.old || !p || !m.video || w[m.video]) return 0;
+    c.old.forEach(function (s) {
+      if (s[0] < +p[1]) return; var first = s[0] === +p[1] ? Math.max(+p[2], s[1] - s[2] + 1) : s[1] - s[2] + 1;
+      for (var e = first; e <= s[1]; e++) if (!w[m.id + ':' + s[0] + ':' + e]) n++;
+    });
+    if (!n) return 0;
+  }
+  c.eps.slice(from).forEach(function (e) { if (e[3] && e[3] <= now && !w[e[0]]) n++; });
+  return n;
+}
 function keepEpisodes(id, x) {
   var all = (x.videos || []).filter(function (v) { return v.season > 0; }).map(function (v) { return [v.id, v.season, v.episode || v.number || 0, epDate(v), v.name || v.title || '']; })
     .sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; });
   var c = load('episodes', {}), ids = load('library', []).map(function (m) { return m.id; });
   Object.keys(c).forEach(function (k) { if (ids.indexOf(k) < 0) delete c[k]; }); // las que ya no se siguen
-  if (ids.indexOf(id) >= 0 && all.length) c[id] = { at: Date.now(), names: 1, cut: all.length > 60, eps: all.slice(-60) };
+  if (ids.indexOf(id) >= 0 && all.length) c[id] = { at: Date.now(), names: 1, cut: all.length > 60, old: oldSeasons(all.slice(0, -60)), eps: all.slice(-60) };
   save('episodes', c);
 }
 // Qué avisar de una serie. Solo hay «nuevo» si el capítulo que toca ver es reciente, es decir, si se ha visto todo lo anterior.
 function newsOf(m, cache, watched) {
   var c = (cache || load('episodes', {}))[m.id], w = watched || load('watched', {}), i = -1, last = -1; if (!c) return {};
   c.eps.forEach(function (e, n) { if (e[0] === m.video) i = n; if (w[e[0]]) last = n; });
-  if (i < 0) { if (last >= 0) i = last; else if (c.cut || (m.video && !w[m.video])) return {}; else i = 0; } // va muy por detrás
+  if (i < 0) { if (last >= 0) i = last; else if (c.cut || (m.video && !w[m.video])) return { left: leftOf(m, c, w) }; else i = 0; } // va muy por detrás
   while (c.eps[i] && w[c.eps[i][0]]) i++;
   var due = c.eps[i], now = Date.now();
   if (!due) return { done: true };
   if (due[3] > now) return { done: i > 0, next: due[3] };
-  var out = { due: due, count: 0 };
+  var out = { due: due, count: 0, left: leftOf(m, c, w, due) };
   if (isRecent(due[3])) c.eps.slice(i).forEach(function (e) { if (e[3] && e[3] <= now && !w[e[0]] && !(e[0] === m.video && m.t)) out.count++; });
   return out;
 }
@@ -1639,6 +1657,10 @@ function announce(card, news) {
   if (news.count) { add(p, h('div', 'newep', news.count > 1 ? news.count + ' nuevos' : 'Nuevo episodio')); text = 'T' + news.due[1] + ' E' + news.due[2] + ' · ' + dayName(news.due[3]); }
   else if (news.next) { add(p, h('div', 'nextep', 'Próximo: ' + dayName(news.next))); text = news.done ? 'Estás al día' : ''; }
   else if (news.done) text = 'Estás al día';
+  else if (news.left && (sub || news.due)) { // «T2 E4 · Quedan 3»
+    if (news.due) text = 'T' + news.due[1] + ' E' + news.due[2]; else text = sub.textContent.split(' · ')[0];
+    if (!sub) add(card, sub = h('div', 'sub')); sub.textContent = text; add(sub, h('span', '', ' · ' + (news.left > 1 ? 'Quedan ' + news.left : 'Queda 1'))); return;
+  }
   if (text) { if (!sub) add(card, sub = h('div', 'sub')); sub.textContent = text; }
 }
 // Si se estaba al día y ya ha salido el siguiente, la ficha debe ofrecer ese y no el último visto.
@@ -1656,7 +1678,7 @@ function checkNews() { // de una en una y sin prisa, para no estorbar a la tele
   if (newsBusy) return; newsBusy = true; catchUp();
   var c = load('episodes', {}), now = Date.now();
   var todo = load('library', []).filter(function (m) {
-    if (m.type !== 'series') return false; var k = c[m.id]; if (!k || !k.names) return true;
+    if (m.type !== 'series') return false; var k = c[m.id]; if (!k || !k.names || !k.old) return true;
     var live = k.eps.some(function (e) { return e[3] > now - 60 * 864e5; });
     return now - k.at > (live ? 6 : 72) * 36e5;
   });
