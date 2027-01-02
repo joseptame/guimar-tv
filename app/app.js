@@ -1743,7 +1743,7 @@ function sagaCard(s) {
     count.textContent = n === l.length ? '✓ Completa' : n ? n + ' de ' + l.length : l.length + ' películas';
     prog.style.display = n ? '' : 'none'; bar.style.width = n / l.length * 100 + '%';
   };
-  e.mark(glance('watched').v);
+  e.saga = s; e.mark(glance('watched').v);
   return e;
 }
 // Las imágenes se piden según se baja, para no cargar la tele con todas a la vez.
@@ -1764,6 +1764,7 @@ function moreSagas() {
   sagasAsked.catch(function () { sagasAsked = null; });
   return sagasAsked;
 }
+function halfSeen(s) { var l = sagaFilms(s), n = sagaSeen(l, glance('watched').v); return n > 0 && n < l.length; }
 function collectionsView() {
   var bar = add(h('div', 'bar'), h('h1', '', 'Colecciones'), h('div', 'rule')), tabs = h('div', 'kinds'), scroll = h('div', 'scroll sagas'), kind = '';
   if (tmdbKey()) add(bar, focusable('div', 'btn', 'Buscar saga', findSaga));
@@ -1773,13 +1774,13 @@ function collectionsView() {
   });
   function draw() {
     function ofKind(s) { return s.g.indexOf(kind) >= 0; }
-    var box = h('div', 'sgrid'), cards = SAGAS.filter(function (s) { return !s.extra && ofKind(s); }).map(sagaCard), shown = 0, busy = false;
+    var box = h('div', 'sgrid'), list = SAGAS.filter(function (s) { return ofKind(s) && (!s.extra || halfSeen(s)); }), cards = list.map(sagaCard), shown = 0, busy = false;
     var more = focusable('div', 'btn moresagas', 'Mostrar más sagas', function () { grow(true); });
     function grow(asked) { // añade las siguientes al final, sin mover lo que ya se ve
       if (busy) return; busy = true; more.textContent = 'Cargando…';
       moreSagas().then(function () {
         busy = false; if (!content.contains(box)) return;
-        var rest = SAGAS.filter(function (s) { return s.extra && ofKind(s); }), next = rest.slice(shown, shown + 40).map(sagaCard), on = document.activeElement === more;
+        var rest = SAGAS.filter(function (s) { return s.extra && ofKind(s) && list.indexOf(s) < 0; }), next = rest.slice(shown, shown + 40).map(sagaCard), on = document.activeElement === more;
         next.forEach(function (c) { add(box, c); }); shown += next.length; more.textContent = 'Mostrar más sagas';
         if (shown >= rest.length) more.parentNode.removeChild(more);
         if (on) focus(next[0] || box.lastChild);
@@ -1792,6 +1793,14 @@ function collectionsView() {
     if (cards.length < 12) grow(); // con pocas de ese género, se completan solas
   }
   draw(); focus(scroll.querySelector('.f')); sagaBack();
+  // ¿Hay a medias alguna de las menos conocidas? También va de las primeras.
+  if (Object.keys(glance('watched').v).length) moreSagas().then(function () {
+    if (!content.contains(scroll) || layers.length > 1 || scroll.scrollTop > 10) return;
+    var here = [].map.call(scroll.querySelectorAll('.saga'), function (c) { return c.saga; });
+    if (!SAGAS.some(function (s) { return s.extra && here.indexOf(s) < 0 && s.g.indexOf(kind) >= 0 && halfSeen(s); })) return;
+    var a = document.activeElement, was = scroll.contains(a) ? a.saga : null; draw();
+    if (was) focus(was === here[0] ? scroll.querySelector('.f') : [].filter.call(scroll.querySelectorAll('.saga'), function (c) { return c.saga === was; })[0] || scroll.querySelector('.f'));
+  }).catch(function () {});
 }
 function sagaBack() { onReturn = function () { var w = load('watched', {}); [].forEach.call(content.querySelectorAll('.saga'), function (c) { c.mark(w); }); }; }
 function findSaga() {
