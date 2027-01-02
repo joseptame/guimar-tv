@@ -273,7 +273,7 @@ function beside(cur, dir) {
   if (dir === 'right') return i % cols < cols - 1 && all[i + 1] || null;
   if (dir === 'left') return i % cols ? all[i - 1] : undefined;
   if (dir === 'up') return i >= cols ? all[i - cols] : undefined;
-  return all[i + cols] || (Math.floor(i / cols) < Math.floor((n - 1) / cols) ? all[n - 1] : null);
+  return all[i + cols] || (Math.floor(i / cols) < Math.floor((n - 1) / cols) ? all[n - 1] : p.nextElementSibling && p.nextElementSibling.classList.contains('moresagas') ? p.nextElementSibling : null);
 }
 function move(dir) {
   var l = top_(), cur = document.activeElement, next = l.el.contains(cur) ? beside(cur, dir) : undefined;
@@ -1654,7 +1654,7 @@ var SAGAS = [{"id":"mcu","n":"Marvel","bg":"/mDfJG3LC3Dqb67AZ52x3Z0jU0uB.jpg","g
 {"id":"31562","n":"Bourne","bg":"/vA5xMglyZv7yzDTj1qUTU4OvelV.jpg","g":"as","p":[[2501,"tt0258463","The Bourne Identity: El caso Bourne","2002","/c346jzMOGmE9ugyEr5WWaVaqA2R.jpg"],[2502,"tt0372183","El mito de Bourne","2004","/kTFFwQHdaTUb5MJmB8KBGO7lh7N.jpg"],[2503,"tt0440963","El ultimátum de Bourne","2007","/1OIp3IY2KZO6DehQ29gDW5RRgqs.jpg"],[49040,"tt1194173","El Legado de Bourne","2012","/pWVaLBdcVrTqSTBKIJLinmuxRso.jpg"],[324668,"tt4196776","Jason Bourne","2016","/jv58uIvzudh2MiBW7VERz9552me.jpg"]]},
 {"id":"1570","n":"La jungla de cristal","bg":"/nKShbIW0wJnSbl3t8uPje0QhTb7.jpg","g":"as","p":[[562,"tt0095016","Jungla de cristal","1988","/m54tK4wKjc1w2dp7QInG0munGao.jpg"],[1573,"tt0099423","La jungla 2: Alerta roja","1990","/19PBdteqhLAgN6rZUDIU0Ka6qLH.jpg"],[1572,"tt0112864","Jungla de cristal: la venganza","1995","/uLVcPispwVVa5LMpAWwQngFcm8.jpg"],[1571,"tt0337978","La jungla 4.0","2007","/8jC7C4dAohb2CdWrEmAPyeTMT3f.jpg"],[47964,"tt1606378","La jungla de cristal. Un buen día para morir","2013","/kBxvKk4COFo78sUgHzhbE5n8hMo.jpg"]]},
 {"id":"945","n":"Arma letal","bg":"/jSslTHuJS86fp4SVJKP9oBhE4s6.jpg","g":"as","p":[[941,"tt0093409","Arma letal","1987","/bOmKVohi6yjxBnoP7XvX6tpXR56.jpg"],[942,"tt0097733","Arma letal 2","1989","/60lsR1XuNjmA676sXUJtmEgiY4X.jpg"],[943,"tt0104714","Arma letal 3","1992","/6AYVXfpC4tE7pYNpa6Zf6wKu6f2.jpg"],[944,"tt0122151","Arma letal 4","1998","/fXlPJpyxlbFRz0WXhQDoFdYBfXq.jpg"]]},
-{"id":"5039","n":"Rambo","bg":"/ecvVwlK75evrAlsEE96V14KN6MN.jpg","g":"as","p":[[1368,"tt0083944","Acorralado","1982","/sYHRcd9p3rV3t3w8MHGaA7wdIBl.jpg"],[1369,"tt0089880","Rambo: Acorralado Parte II","1985","/dUWHNWzrmCSTIj9zdI5b3HeO0o5.jpg"],[1370,"tt0095956","Rambo III","1988","/dx1F5O8K3KaZnkfSmGMEQ6K8iGG.jpg"],[7555,"tt0462499","John Rambo","2008","/qp9Q0JeHQ6JShQPm6KA8euYhWLF.jpg"],[522938,"tt1206885","Rambo: Last Blood","2019","/kG3pY61LWGAzcaSne12CGEeRvtg.jpg"]]},
+{"id":"5039","n":"Rambo","bg":"/ecvVwlK75evrAlsEE96V14KN6MN.jpg","g":"asb","p":[[1368,"tt0083944","Acorralado","1982","/sYHRcd9p3rV3t3w8MHGaA7wdIBl.jpg"],[1369,"tt0089880","Rambo: Acorralado Parte II","1985","/dUWHNWzrmCSTIj9zdI5b3HeO0o5.jpg"],[1370,"tt0095956","Rambo III","1988","/dx1F5O8K3KaZnkfSmGMEQ6K8iGG.jpg"],[7555,"tt0462499","John Rambo","2008","/qp9Q0JeHQ6JShQPm6KA8euYhWLF.jpg"],[522938,"tt1206885","Rambo: Last Blood","2019","/kG3pY61LWGAzcaSne12CGEeRvtg.jpg"]]},
 {"id":"1575","n":"Rocky","bg":"/yaXXemxz3ePNSrqNtc4ZAbuxJRv.jpg","g":"","p":[[1366,"tt0075148","Rocky","1976","/plEcTh9zpi7I4E7AcmmxtrIsBTp.jpg"],[1367,"tt0079817","Rocky II","1979","/suMFuSLumxXfurDUnkPOmPOkHiz.jpg"],[1371,"tt0084602","Rocky III","1982","/5Mn0xgB8w9mi2Ifo7WdS8aSgA7V.jpg"],[1374,"tt0089927","Rocky IV","1985","/2MHUit4H6OK5adcOjnCN6suCKOl.jpg"],[1375,"tt0100507","Rocky V","1990","/tevHaVxtrMTaUi8f3YjLWYSSY8A.jpg"],[1246,"tt0479143","Rocky Balboa","2006","/8oN30JAimKk2LcLOusSYpGvMPgG.jpg"]]},
 {"id":"553717","n":"Creed","bg":"/2hscwDISGOGGcHgn2ttogcnlWvl.jpg","g":"","p":[[312221,"tt3076658","Creed. La leyenda de Rocky","2015","/bDFnBBeXt9uBUcLNDGXsbEgU61t.jpg"],[480530,"tt6343314","Creed II: La leyenda de Rocky","2018","/aa7mKFYUFQIq6Y68snpKFJrSEW9.jpg"],[677179,"tt11145118","Creed III","2023","/fcFMd3HdyX7r5gtFwVnn2qr5Yhq.jpg"]]},
 {"id":"126125","n":"Los mercenarios","bg":"/bNMIrbzIIkGfkdNbMrCUuVYZGNp.jpg","g":"vas","p":[[27578,"tt1320253","Los mercenarios","2010","/qiKXe4xbXnXdrhQXmXpZwG4Qlkv.jpg"],[76163,"tt1764651","Los mercenarios 2","2012","/nnx0puR1AvuYH4iAg0WHH1QcYzE.jpg"],[138103,"tt2333784","Los mercenarios 3","2014","/sQbQo0BcCRWdw7vgwyK3ZdCraJ0.jpg"],[299054,"tt3291150","Los mercenarios 4","2023","/2qxRrkayxSYiib4JCYRM3sasQe0.jpg"]]},
@@ -1717,7 +1717,7 @@ var STORY = {
   84: [87, 85, 89, 217, 335977],
   131635: [695721, 70160, 101299, 131631, 131634]
 };
-var SAGA_KINDS = [['', 'Todas'], ['a', 'Acción'], ['v', 'Aventura'], ['c', 'Ciencia ficción'], ['f', 'Fantasía'], ['n', 'Animación'], ['m', 'Familia'], ['o', 'Comedia'], ['s', 'Suspense'], ['t', 'Terror']];
+var SAGA_KINDS = [['', 'Todas'], ['a', 'Acción'], ['v', 'Aventura'], ['c', 'Ciencia ficción'], ['f', 'Fantasía'], ['n', 'Animación'], ['m', 'Familia'], ['o', 'Comedia'], ['s', 'Suspense'], ['t', 'Terror'], ['b', 'Bélico']];
 var PIC = 'https://image.tmdb.org/t/p/';
 function plain(t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
 function byYear(a, b) { return a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0; }
@@ -1754,6 +1754,16 @@ function sagaPics(scroll) {
   }
   scroll.onscroll = near; near();
 }
+// Las menos conocidas no van en la app, para no retrasar el arranque: se piden cuando hacen falta.
+var sagasAsked;
+function moreSagas() {
+  sagasAsked = sagasAsked || getJSON((window.GUIMAR_URL || 'https://joseptame.github.io/guimar-tv/') + 'sagas.json', 15000).then(function (l) {
+    var have = {}; SAGAS.forEach(function (s) { have[s.id] = 1; });
+    l.forEach(function (s) { if (!have[s.id]) { s.extra = true; SAGAS.push(s); } });
+  });
+  sagasAsked.catch(function () { sagasAsked = null; });
+  return sagasAsked;
+}
 function collectionsView() {
   var bar = add(h('div', 'bar'), h('h1', '', 'Colecciones'), h('div', 'rule')), tabs = h('div', 'kinds'), scroll = h('div', 'scroll sagas'), kind = '';
   if (tmdbKey()) add(bar, focusable('div', 'btn', 'Buscar saga', findSaga));
@@ -1762,17 +1772,31 @@ function collectionsView() {
     var b = focusable('div', 'pill' + (k[0] ? '' : ' on'), k[1], function () { kind = k[0]; [].forEach.call(tabs.children, function (p) { p.classList.toggle('on', p === b); }); draw(); }); add(tabs, b);
   });
   function draw() {
-    var box = h('div', 'sgrid'), cards = SAGAS.filter(function (s) { return s.g.indexOf(kind) >= 0; }).map(sagaCard);
+    function ofKind(s) { return s.g.indexOf(kind) >= 0; }
+    var box = h('div', 'sgrid'), cards = SAGAS.filter(function (s) { return !s.extra && ofKind(s); }).map(sagaCard), shown = 0, busy = false;
+    var more = focusable('div', 'btn moresagas', 'Mostrar más sagas', function () { grow(true); });
+    function grow(asked) { // añade las siguientes al final, sin mover lo que ya se ve
+      if (busy) return; busy = true; more.textContent = 'Cargando…';
+      moreSagas().then(function () {
+        busy = false; if (!content.contains(box)) return;
+        var rest = SAGAS.filter(function (s) { return s.extra && ofKind(s); }), next = rest.slice(shown, shown + 40).map(sagaCard), on = document.activeElement === more;
+        next.forEach(function (c) { add(box, c); }); shown += next.length; more.textContent = 'Mostrar más sagas';
+        if (shown >= rest.length) more.parentNode.removeChild(more);
+        if (on) focus(next[0] || box.lastChild);
+        sagaPics(scroll);
+      }).catch(function () { busy = false; more.textContent = 'Mostrar más sagas'; if (asked) toast('No se han podido cargar. Comprueba la conexión.'); });
+    }
     // Primero, las que están a medias.
     cards.filter(function (c) { return c.seen && c.seen < c.all; }).concat(cards.filter(function (c) { return !c.seen || c.seen === c.all; })).forEach(function (c) { add(box, c); });
-    clear(scroll); scroll.scrollTop = 0; add(scroll, box); sagaPics(scroll);
+    clear(scroll); scroll.scrollTop = 0; add(scroll, box, more); sagaPics(scroll);
+    if (cards.length < 12) grow(); // con pocas de ese género, se completan solas
   }
   draw(); focus(scroll.querySelector('.f')); sagaBack();
 }
 function sagaBack() { onReturn = function () { var w = load('watched', {}); [].forEach.call(content.querySelectorAll('.saga'), function (c) { c.mark(w); }); }; }
 function findSaga() {
   var scroll = h('div', 'scroll results sagas'), timer, round = 0;
-  clear(content); sagaBack();
+  clear(content); sagaBack(); moreSagas().catch(function () {});
   var k = keyboard('Nombre de la saga', function (q) {
     clearTimeout(timer); round++; scroll.classList.remove('busy'); clear(scroll);
     if (!q.trim()) return add(scroll, add(h('div', 'hint'), h('h2', '', '¿Qué saga buscas?'), h('p', '', 'Escribe su nombre o el de una de sus películas.')));
