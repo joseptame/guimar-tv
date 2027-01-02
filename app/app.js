@@ -1865,8 +1865,12 @@ function episodes(box, x, full) {
     p.season = s; add(pills, p);
   });
   function draw() {
-    [].forEach.call(pills.children, function (p) { p.classList.toggle('on', p.season === current); });
     clear(list); var watched = load('watched', {}), progress = load('progress', {});
+    [].forEach.call(pills.children, function (p) { // ✓ en las temporadas vistas y una raya roja en las que van a medias
+      var all = by[p.season], n = all.filter(function (v) { return watched[v.id]; }).length, label = p.season ? 'Temporada ' + p.season : 'Especiales';
+      p.classList.toggle('on', p.season === current); p.classList.toggle('full', n === all.length); p.textContent = (n === all.length ? '✓ ' : '') + label;
+      if (n && n < all.length) { var b = h('i'); b.style.width = Math.max(8, n / all.length * 100) + '%'; add(p, add(h('div', 'part'), b)); }
+    });
     by[current].sort(function (a, b) { return num(a) - num(b); }).forEach(function (v) {
       var d = v.released || v.firstAired, name = v.title || v.name || 'Episodio', pic = h('div', 'pic'), txt = h('div', 'txt');
       if (v.thumbnail) { var i = h('img'); i.loading = 'lazy'; i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = v.thumbnail; add(pic, i); }

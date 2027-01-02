@@ -112,7 +112,7 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .heading h2{font-size:3rem}
 .heading .rule{margin-right:0}
 .pills{margin-bottom:1.4rem}
-.pill{display:inline-block;padding:.7rem 1.8rem;margin:0 .9rem .9rem 0;border:.15rem solid var(--line);border-radius:3rem;background:var(--panel);font-size:1.4rem}
+.pill{position:relative;display:inline-block;padding:.7rem 1.8rem;margin:0 .9rem .9rem 0;border:.15rem solid var(--line);border-radius:3rem;background:var(--panel);font-size:1.4rem}
 .pill.on{background:var(--red);border-color:var(--red)}
 .pill:focus,.pill.on:focus{background:#fff;border-color:#fff;color:#111}
 .eps{display:flex;flex-wrap:wrap;display:grid;grid-template-columns:repeat(3,1fr);grid-gap:1.4rem}
@@ -495,3 +495,8 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .codepane .qrstate{margin-top:1.4rem}
 .devs{margin-top:1.6rem}
 .devs .row:not(.f){cursor:default}
+.pill .part{position:absolute;left:1.8rem;right:1.8rem;bottom:.3rem;height:.25rem;border-radius:1rem;background:rgba(255,255,255,.2);overflow:hidden}
+.pill .part i{display:block;height:100%;background:var(--red)}
+.pill.on .part i{background:#fff}
+.pill:focus .part{background:rgba(0,0,0,.15)}.pill:focus .part i{background:var(--red)}
+.pill.full:not(.on):not(:focus){color:#9a9a9a}
