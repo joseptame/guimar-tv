@@ -427,7 +427,7 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .fl-ir{background:radial-gradient(circle,#da0000 14%,transparent 16%),linear-gradient(180deg,#239f40 0%,#239f40 33.333333333333336%,#fff 33.333333333333336%,#fff 66.66666666666667%,#da0000 66.66666666666667%,#da0000 100%)}
 .fl-bd{background:radial-gradient(circle,#f42a41 28%,transparent 30%),#006a4e}
 .flag.code{background:#3a3a3a;color:#ddd;font-size:.95rem;line-height:1.75rem;font-style:normal;font-weight:700;text-align:center}
-.slow .card:focus .poster,.slow .ep:focus,.slow .cal:focus .calpic{box-shadow:0 0 0 .4rem var(--red)}
+.slow .saga:focus,.slow .card:focus .poster,.slow .ep:focus,.slow .cal:focus .calpic{box-shadow:0 0 0 .4rem var(--red)}
 .slow .subs{text-shadow:.15rem .15rem .2rem #000,0 0 .3rem #000}
 .msg + .btn.retry{display:inline-block;margin-left:.2rem}
 
@@ -500,3 +500,23 @@ h1,.section h2,.pane h2,.heading h2,.settings h2{font-family:var(--head);font-st
 .pill.on .part i{background:#fff}
 .pill:focus .part{background:rgba(0,0,0,.15)}.pill:focus .part i{background:var(--red)}
 .pill.full:not(.on):not(:focus){color:#9a9a9a}
+/* Colecciones */
+.kinds{white-space:nowrap}
+.sagas{top:13.6rem;padding-top:.8rem;padding-right:0}
+.results.sagas{top:0;padding-top:3rem}
+.sgrid{display:flex;flex-wrap:wrap}
+.saga{position:relative;width:34rem;height:17.5rem;margin:0 1.8rem 1.8rem 0;border-radius:1rem;overflow:hidden;background:#1c1c1c}
+.saga>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:center 25%}
+.sagashade{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(rgba(0,0,0,0) 25%,rgba(0,0,0,.9))}
+.sagatext{position:absolute;left:1.6rem;right:1.6rem;bottom:1.5rem;display:flex;align-items:flex-end;justify-content:space-between}
+.sagatext b{font-size:2.1rem;line-height:1.15;color:#fff}
+.sagatext em{flex:none;margin-left:1rem;font-style:normal;font-size:1.3rem;color:#d0d0d0}
+.saga .prog i{display:block;height:100%;background:var(--red)}
+.saga:focus{box-shadow:0 0 0 .4rem var(--red),0 0 3rem rgba(217,48,37,.5)}
+.sagainfo{display:block;min-height:22rem;padding-top:5rem}
+.sagainfo h1{font-size:5rem;line-height:1.1;text-shadow:0 0 1.5rem #000}
+.sagacount{margin-top:1rem;font-size:1.6rem;color:#e0e0e0;text-shadow:0 0 .8rem #000}
+.sagabar{width:30rem;height:.5rem;margin:1.2rem 0 1.8rem;border-radius:1rem;background:rgba(255,255,255,.25);overflow:hidden}
+.sagabar i{display:block;height:100%;background:var(--red)}
+.num{position:absolute;left:.7rem;bottom:.7rem;padding:.2rem .8rem;border-radius:.4rem;background:rgba(0,0,0,.82);font-size:1.2rem;font-weight:700}
+.sagapage .grid{position:relative;margin-top:1.4rem}
