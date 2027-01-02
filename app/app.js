@@ -214,7 +214,8 @@ function top_() { return layers[layers.length - 1]; }
 function push(el, onClose) { top_().last = document.activeElement; var t = document.getElementById('toast'); t.parentNode.insertBefore(el, t); layers.push({ el: el, onClose: onClose }); menu(); }
 // Una ficha abierta desde otra (saga, parecidos) no deja rastro: Atrás vuelve a la pantalla de la que se partió (o a la colección).
 function leaveDetail() {
-  while (layers.length > 2 && /\bdetail$/.test(layers[layers.length - 2].el.className.replace(/ (wait|fresh)\b/g, ''))) { var l = layers.splice(-2, 1)[0]; if (l.onClose) l.onClose(); l.el.parentNode.removeChild(l.el); }
+  function film(n) { return /\bdetail$/.test(layers[layers.length - n].el.className.replace(/ (wait|fresh)\b/g, '')); }
+  while (layers.length > 2 && film(1) && film(2)) { var l = layers.splice(-2, 1)[0]; if (l.onClose) l.onClose(); l.el.parentNode.removeChild(l.el); }
   pop();
 }
 function pop() {
@@ -1502,6 +1503,7 @@ function titleBox(m) {
   }).catch(text);
   return box;
 }
+function photoOf(p) { return p.profile_path && 'https://image.tmdb.org/t/p/w185' + p.profile_path; }
 function spanish(x, m) { // devuelve la ficha con lo que TMDB tenga en español; si falla, la original
   if (!tmdbKey() || (m.type !== 'movie' && m.type !== 'series')) return Promise.resolve(x);
   var kind = m.type === 'movie' ? 'movie' : 'tv', imdb = x.imdb_id || m.id, own = /^tmdb:(\d+)/.exec(m.id), k = kind + m.id;
@@ -1511,7 +1513,7 @@ function spanish(x, m) { // devuelve la ficha con lo que TMDB tenga en español;
       return tmdb(kind + '/' + id, { language: 'es-ES', append_to_response: 'videos,credits,recommendations,similar,watch/providers', include_video_language: 'es,en,ja,ko,fr,it,de,null' });
     });
   return tmdbCache[k].then(function (t) {
-    var people = ((t.credits || {}).cast || []).slice(0, 8).map(function (p) { return { name: p.name, character: p.character, photo: p.profile_path && 'https://image.tmdb.org/t/p/w185' + p.profile_path }; });
+    var people = ((t.credits || {}).cast || []).slice(0, 8).map(function (p) { return { name: p.name, character: p.character, photo: photoOf(p), who: p }; });
     var tr = pickTrailer((t.videos || {}).results, t.original_language), out = Object.assign({}, x);
     if (t.title || t.name) out.name = t.title || t.name;
     if (t.overview) out.description = t.overview;
@@ -1522,7 +1524,7 @@ function spanish(x, m) { // devuelve la ficha con lo que TMDB tenga en español;
     var es = ((t['watch/providers'] || {}).results || {}).ES || {};
     out.more = {
       id: t.id, kind: kind, saga: (t.belongs_to_collection || {}).id,
-      by: kind === 'movie' ? ((t.credits || {}).crew || []).filter(function (p) { return p.job === 'Director'; }).slice(0, 2).map(function (p) { return p.name; }) : [],
+      by: kind === 'movie' ? ((t.credits || {}).crew || []).filter(function (p) { return p.job === 'Director'; }).slice(0, 2).map(function (p) { return { name: p.name, role: 'Dirección', photo: photoOf(p), who: Object.assign({}, p, { known_for_department: 'Directing' }) }; }) : [],
       on: (es.flatrate || []).map(function (p) { return p.provider_name; }).filter(function (n) { return !/ with ads| amazon channel| apple tv channel/i.test(n); }).slice(0, 2),
       like: ((t.recommendations || {}).results || []).concat((t.similar || {}).results || [])
     };
@@ -1851,6 +1853,19 @@ function findPeople(text) {
     return row;
   }).catch(function () { return null; });
 }
+// Del reparto solo se sabe el nombre: se busca en los créditos de ese título y, si no está, por nombre.
+var opening = false;
+function openPerson(name, more) {
+  if (opening) return; opening = true;
+  var from = top_().el, key = plain(name);
+  function same(l) { return (l || []).filter(function (p) { return plain(p.name) === key || plain(p.original_name || '') === key; })[0]; }
+  (more && more.id ? tmdb(more.kind + '/' + more.id + (more.kind === 'tv' ? '/aggregate_credits' : '/credits'), { language: 'es-ES' }).then(function (r) { return same(r.cast); }).catch(function () {}) : Promise.resolve()).then(function (p) {
+    return p || tmdb('search/person', { language: 'es-ES', query: name }).then(function (r) { return same(r.results) || (r.results || [])[0]; });
+  }).then(function (p) {
+    opening = false; if (top_().el !== from) return;
+    if (p) personPage(p); else toast('No hay más datos de ' + name);
+  }).catch(function () { opening = false; toast('No se ha podido cargar. Comprueba la conexión.'); });
+}
 function personPage(p) {
   var el = h('div', 'layer detail sagapage'), closed = false, page = h('div', 'page'), acts = h('div', 'acts'), box = h('div', 'grid'), msg = h('div', 'msg', 'Cargando…'), groups = [], on = null, recent = false;
   push(el, function () { closed = true; }); document.activeElement.blur(); // que un segundo OK no la abra dos veces
@@ -2052,7 +2067,6 @@ function detail(m) {
     (x.genres || x.genre || []).slice(0, 4).forEach(function (g) { add(chips, h('span', '', GENRES[g] || g)); });
     if (x.imdbRating) add(meta, h('b', '', '★ ' + x.imdbRating));
     [x.releaseInfo || x.year, x.runtime].filter(Boolean).forEach(function (t) { add(meta, h('span', '', t)); });
-    if (x.more && x.more.by.length) add(meta, h('span', '', 'Dirigida por ' + x.more.by.join(' y ')));
     if (x.more && x.more.on.length) add(meta, h('span', '', 'En ' + x.more.on.join(' y ')));
     full = Object.assign({}, x, { id: m.id, type: m.type, poster: poster });
     var fav = focusable('div', 'btn', followed(m.id) ? 'Siguiendo' : 'Seguir', function () {
@@ -2103,15 +2117,17 @@ function ghosts(box) { // siluetas con brillo mientras llega el reparto
   for (var i = 0; i < 8; i++) add(box, add(h('div', 'person ghost'), h('div', 'face'), h('div', 'bar'), h('div', 'bar small')));
 }
 function cast(box, x, id) {
-  var own = ((x.app_extras && x.app_extras.cast) || []).map(function (p) { return { name: p.name, role: p.character, photo: p.photo }; });
+  var own = ((x.app_extras && x.app_extras.cast) || []).map(function (p) { return { name: p.name, role: p.character, photo: p.photo, who: p.who }; }), by = (x.more && x.more.by) || [];
   var names = (x.cast || []).map(function (n) { return { name: n }; });
   function draw(list) {
-    clear(box); box.style.minHeight = list.length ? '' : 0;
-    list.slice(0, 8).forEach(function (p) {
+    var at = [].indexOf.call(box.children, document.activeElement);
+    clear(box); box.style.minHeight = list.length || by.length ? '' : 0;
+    by.concat(list).slice(0, 8).forEach(function (p) { // primero, quien la dirige
       var face = h('div', 'face', p.name.split(/\s+/).map(function (w) { return w.charAt(0); }).slice(0, 2).join('').toUpperCase());
       if (/^https?:/.test(p.photo || '')) { var i = h('img'); i.alt = ''; i.onerror = function () { i.style.display = 'none'; }; i.src = p.photo; add(face, i); }
-      add(box, add(h('div', 'person'), face, h('div', 'pname', p.name), p.role && h('div', 'prole', p.role)));
+      add(box, add(tmdbKey() ? focusable('div', 'person', null, function () { if (p.who) personPage(p.who); else openPerson(p.name, x.more); }) : h('div', 'person'), face, h('div', 'pname', p.name), p.role && h('div', 'prole', p.role)));
     });
+    if (at >= 0) focus(box.children[at] || box.lastChild);
   }
   if (own.some(function (p) { return p.photo; })) return draw(own);
   var imdb = x.imdb_id || id;
