@@ -319,7 +319,7 @@ function move(dir) {
 }
 var ARROWS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
 /* Mantener pulsado OK (o el puntero): los elementos con «hold» hacen otra cosa que al pulsarlos sin más. */
-var okAt = 0, held = null;
+var okAt = 0, held = null, homeAt = 0;
 function press(e) { held = { e: e, done: false, timer: setTimeout(function () { held.done = true; e.classList.remove('holding'); e.hold(); }, 650) }; e.classList.add('holding'); }
 function release() { if (!held) return null; var x = held; held = null; clearTimeout(x.timer); x.e.classList.remove('holding'); return x; }
 document.addEventListener('keyup', function (ev) {
@@ -349,8 +349,8 @@ document.addEventListener('keydown', function (ev) {
     ev.preventDefault();
     if (top_().el.classList.contains('detail')) leaveDetail(); else if (layers.length > 1) pop();
     else if (a && a.closest('.setbody')) focus(content.querySelector('.sec.on')); // en Ajustes, primero vuelve a las secciones
-    else if (!a || !a.closest('#side')) { l.left = a; focus(document.querySelector('.nav.on')); }
-    else exitApp();
+    else if (!document.querySelector('.nav.on[data-view=home]')) { homeAt = Date.now(); if (a) a.blur(); show('home', true); } // de cualquier apartado, a Inicio
+    else if (Date.now() - homeAt > 800) exitApp(); // desde Inicio se sale, pero no con la misma pulsación que ha llevado hasta él
   }
 });
 // El puntero del Magic Remote también mueve la selección.
